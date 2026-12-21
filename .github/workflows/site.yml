@@ -1,0 +1,53 @@
+# Builds the documentation site from docs/ with MkDocs and deploys it to GitHub Pages.
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['docs/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+# Never cancel a deployment that is already publishing.
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+          cache: pip
+          cache-dependency-path: docs/website/requirements.txt
+      - name: Install MkDocs
+        run: pip install -r docs/website/requirements.txt
+      # Strict: a broken link, anchor or nav entry fails the build.
+      - name: Build the site
+        run: mkdocs build --strict -f docs/website/mkdocs.yml
+        env:
+          SITE_CSS_REV: ${{ github.sha }}
+      - name: Check links
+        run: python3 -I docs/website/check-links.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/site
+  # Pull requests only build and check; main deploys.
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
