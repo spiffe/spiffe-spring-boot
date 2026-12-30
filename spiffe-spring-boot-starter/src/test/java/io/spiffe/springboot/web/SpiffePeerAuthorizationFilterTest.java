@@ -29,7 +29,8 @@ class SpiffePeerAuthorizationFilterTest {
         return run(filter(SpiffeAuthorizationPolicy.allowing(allowed), SpiffeAuthorizationMode.ENFORCE), path, chain);
     }
 
-    private static SpiffePeerAuthorizationFilter filter(SpiffeAuthorizationPolicy policy, SpiffeAuthorizationMode mode) {
+    private static SpiffePeerAuthorizationFilter filter(SpiffeAuthorizationPolicy policy,
+            SpiffeAuthorizationMode mode) {
         SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy);
         filter.setExcludePaths(List.of("/actuator/**"));
         filter.setMode(mode);

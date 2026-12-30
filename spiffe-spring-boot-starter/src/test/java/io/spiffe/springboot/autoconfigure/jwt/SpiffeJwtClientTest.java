@@ -66,7 +66,8 @@ class SpiffeJwtClientTest {
     void audiencePrecedence() {
         SpiffeJwtAudienceResolver withDefault = SpiffeJwtAudienceResolver.fromHostMap("fallback",
                 Map.of("orders.internal", "orders", "billing.internal:8443", "billing"));
-        assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), "explicit")).containsExactly("explicit");
+        assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), "explicit"))
+                .containsExactly("explicit");
         assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), null)).containsExactly("orders");
         assertThat(withDefault.resolve(URI.create("https://billing.internal:8443/x"), null)).containsExactly("billing");
         assertThat(withDefault.resolve(URI.create("https://other/x"), null)).containsExactly("fallback");

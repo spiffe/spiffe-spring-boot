@@ -30,8 +30,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * <li>if the policy refuses a caller that has a SPIFFE ID, the response is completed with HTTP 403 Forbidden and an
  * empty body.</li>
  * </ul>
- * In {@link SpiffeAuthorizationMode#AUDIT audit} mode nothing is refused: an exchange that would get a 401 or a 403 is logged at WARN, at most once a
- * minute per caller, then proceeds. {@link SpiffePeerDenialListener}s hear of every refusal, enforced or audited.
+ * In {@link SpiffeAuthorizationMode#AUDIT audit} mode nothing is refused: an exchange that would get a 401 or a 403 is
+ * logged at WARN, at most once a minute per caller, then proceeds. {@link SpiffePeerDenialListener}s hear of every
+ * refusal, enforced or audited.
  *
  * @see SpiffePeerAuthorizationFilter
  */
