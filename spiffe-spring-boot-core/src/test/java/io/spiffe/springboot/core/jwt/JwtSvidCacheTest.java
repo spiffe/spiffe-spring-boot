@@ -113,7 +113,7 @@ class JwtSvidCacheTest {
     }
 
     @Test
-    @DisplayName("a failed background renewal keeps the current token and is tried again on the next call")
+    @DisplayName("a failed background renewal keeps the current token and is tried again later, not on every call")
     void failedRenewal() {
         List<Runnable> scheduled = new ArrayList<>();
         AtomicBoolean down = new AtomicBoolean();
@@ -130,7 +130,37 @@ class JwtSvidCacheTest {
         assertThat(cache.get("bob")).isSameAs(first);
         scheduled.remove(0).run();
         assertThat(cache.get("bob")).isSameAs(first);
+        assertThat(cache.peek("bob")).containsSame(first);
+        assertThat(scheduled).as("no renewal right after a failed one").isEmpty();
+
+        this.clock.advance(Duration.ofSeconds(5));
+        down.set(false);
+        assertThat(cache.get("bob")).isSameAs(first);
         assertThat(scheduled).hasSize(1);
+        scheduled.remove(0).run();
+        assertThat(cache.get("bob")).isNotSameAs(first);
+    }
+
+    @Test
+    @DisplayName("after a failed renewal, a token inside the refresh margin is still fetched at once")
+    void failedRenewalDoesNotDelayARequiredFetch() {
+        List<Runnable> scheduled = new ArrayList<>();
+        AtomicBoolean down = new AtomicBoolean();
+        JwtSvidCache cache = new JwtSvidCache((audience, extra) -> {
+            if (down.get()) {
+                throw new IllegalStateException("agent down");
+            }
+            return fetch(audience, extra);
+        }, Duration.ofMinutes(1), this.clock, 16, scheduled::add);
+        JwtSvid first = cache.get("bob");
+        this.clock.advance(Duration.ofMinutes(9).minusSeconds(1));
+        down.set(true);
+        assertThat(cache.get("bob")).isSameAs(first);
+        scheduled.remove(0).run();
+
+        this.clock.advance(Duration.ofSeconds(2));
+        down.set(false);
+        assertThat(cache.get("bob")).isNotSameAs(first);
     }
 
     @Test

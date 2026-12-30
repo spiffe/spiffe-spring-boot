@@ -40,7 +40,8 @@ import java.util.logging.Logger;
  * There is at most one fetch in flight per audience set: concurrent callers that need to wait share its result or its
  * failure, for one minute at most, and callers for other audience sets are never held up by it. If a fetch fails, its
  * exception propagates to the callers waiting for it and the previous entry, if any, is kept; a failed background
- * renewal is logged as a warning and tried again on the next call.
+ * renewal is logged as a warning and tried again by the first call made at least five seconds later, so a backend that
+ * is down is not asked again, and logged again, on every call.
  * <p>
  * The cache holds at most its maximum number of entries and evicts the least recently used one beyond that, so
  * audiences taken from request data cannot grow it without limit. It is thread-safe.
@@ -60,6 +61,9 @@ public final class JwtSvidCache {
     // A caller joining another's fetch waits this long at most, so a fetcher that hangs cannot block every later call.
     private static final Duration MAX_WAIT = Duration.ofMinutes(1);
 
+    // The entry is still usable, so nothing is lost by leaving a backend that just failed alone for a moment.
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(5);
+
     /** The backend call the cache wraps. */
     @FunctionalInterface
     public interface Fetcher {
@@ -75,7 +79,12 @@ public final class JwtSvidCache {
         JwtSvid fetch(String audience, String... extraAudiences);
     }
 
-    private record Cached(JwtSvid svid, Instant fetchedAt, Instant expiresAt) {
+    /** An entry; {@code retryAt} is when a renewal may be tried again after one failed. */
+    private record Cached(JwtSvid svid, Instant fetchedAt, Instant expiresAt, Instant retryAt) {
+
+        Cached retryAt(Instant instant) {
+            return new Cached(this.svid, this.fetchedAt, this.expiresAt, instant);
+        }
     }
 
     private final Fetcher fetcher;
@@ -230,7 +239,9 @@ public final class JwtSvidCache {
         if (this.refresher == null) {
             return null;
         }
-        refreshInBackground(key, audience, extraAudiences);
+        if (!now.isBefore(entry.retryAt())) {
+            refreshInBackground(key, audience, extraAudiences);
+        }
         return entry;
     }
 
@@ -273,13 +284,18 @@ public final class JwtSvidCache {
     private Cached fetch(SortedSet<String> key, CompletableFuture<Cached> mine, String audience, String... extraAudiences) {
         try {
             JwtSvid svid = this.fetcher.fetch(audience, extraAudiences);
-            Cached entry = new Cached(svid, this.clock.instant(), svid.getExpiry().toInstant());
+            Instant now = this.clock.instant();
+            Cached entry = new Cached(svid, now, svid.getExpiry().toInstant(), now);
             synchronized (this.entries) {
                 this.entries.put(key, entry);
             }
             mine.complete(entry);
             return entry;
         } catch (RuntimeException ex) {
+            Instant retryAt = this.clock.instant().plus(RETRY_DELAY);
+            synchronized (this.entries) {
+                this.entries.computeIfPresent(key, (k, entry) -> entry.retryAt(retryAt));
+            }
             mine.completeExceptionally(ex);
             throw ex;
         } finally {

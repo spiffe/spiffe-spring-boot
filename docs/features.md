@@ -280,7 +280,7 @@ spiffe:
 
 A JWT-SVID is a bearer token: whoever receives it can present it to any service that accepts its audience until it expires. So with `auto-apply`, name the hosts in `spiffe.jwt.client.audiences`; startup fails if `spiffe.jwt.client.default-audience` is set too, since every client Spring Boot builds would then send a token to every host it calls, third parties included. Keep the default audience for clients you wire the interceptor into yourself, such as one with a `baseUrl` on your own services.
 
-Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.refresh-margin` before expiry, whichever comes first. At half-life the renewal runs in the background while the current token keeps being served, so calls only wait for the agent when there is no usable token. The cache keeps `spiffe.jwt.client.cache-size` audiences (256 by default) and evicts the least recently used.
+Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.refresh-margin` before expiry, whichever comes first. At half-life the renewal runs in the background while the current token keeps being served, so calls only wait for the agent when there is no usable token. A renewal that fails is logged and tried again after five seconds at the earliest, so an agent that is down is not asked on every call. The cache keeps `spiffe.jwt.client.cache-size` audiences (256 by default) and evicts the least recently used.
 
 ## Validating inbound JWT-SVIDs { #jwt-svid-resource-server }
 
