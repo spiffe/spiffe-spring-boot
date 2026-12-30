@@ -38,7 +38,7 @@ class SpiffeJwtClientTest {
     private final TestIdentitySource identity = new TestIdentitySource(TestPki.forTrustDomain("example.org"),
             "spiffe://example.org/app");
 
-    private final SpiffeJwtAudienceResolver resolver = new SpiffeJwtAudienceResolver(null,
+    private final SpiffeJwtAudienceResolver resolver = SpiffeJwtAudienceResolver.fromHostMap(null,
             Map.of("orders.internal", "orders"));
 
     @Test
@@ -64,13 +64,13 @@ class SpiffeJwtClientTest {
     @Test
     @DisplayName("audience precedence: request attribute, then host map, then default, else no token")
     void audiencePrecedence() {
-        SpiffeJwtAudienceResolver withDefault = new SpiffeJwtAudienceResolver("fallback",
+        SpiffeJwtAudienceResolver withDefault = SpiffeJwtAudienceResolver.fromHostMap("fallback",
                 Map.of("orders.internal", "orders", "billing.internal:8443", "billing"));
-        assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), "explicit")).isEqualTo("explicit");
-        assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), null)).isEqualTo("orders");
-        assertThat(withDefault.resolve(URI.create("https://billing.internal:8443/x"), null)).isEqualTo("billing");
-        assertThat(withDefault.resolve(URI.create("https://other/x"), null)).isEqualTo("fallback");
-        assertThat(this.resolver.resolve(URI.create("https://other/x"), null)).isNull();
+        assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), "explicit")).containsExactly("explicit");
+        assertThat(withDefault.resolve(URI.create("https://orders.internal/x"), null)).containsExactly("orders");
+        assertThat(withDefault.resolve(URI.create("https://billing.internal:8443/x"), null)).containsExactly("billing");
+        assertThat(withDefault.resolve(URI.create("https://other/x"), null)).containsExactly("fallback");
+        assertThat(this.resolver.resolve(URI.create("https://other/x"), null)).isEmpty();
     }
 
     @Test
@@ -125,5 +125,21 @@ class SpiffeJwtClientTest {
         }
         assertThat(tokens).hasSize(3).containsOnly(tokens.get(0));
         assertThat(this.identity.jwtFetches()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a custom resolver replaces the host map, and its extra audiences reach the JWT-SVID")
+    void customResolverWithExtraAudiences() {
+        SpiffeJwtAudienceResolver custom = (uri, attribute) -> List.of("orders", "audit");
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(SpiffeJwtClientAutoConfiguration.class))
+                .withBean(SpiffeIdentitySource.class, () -> this.identity)
+                .withBean(SpiffeJwtAudienceResolver.class, () -> custom)
+                .run(context -> assertThat(context).getBean(SpiffeJwtAudienceResolver.class).isSameAs(custom));
+        SpiffeJwtExchangeFilterFunction filter = new SpiffeJwtExchangeFilterFunction(this.identity, custom);
+        filter.filter(ClientRequest.create(HttpMethod.GET, URI.create("https://anywhere/")).build(),
+                request -> Mono.just(ClientResponse.create(org.springframework.http.HttpStatus.OK).build())).block();
+        assertThat(this.identity.cachedJwtSvid("orders", "audit")).hasValueSatisfying(
+                svid -> assertThat(svid.getAudience()).containsExactlyInAnyOrder("orders", "audit"));
     }
 }

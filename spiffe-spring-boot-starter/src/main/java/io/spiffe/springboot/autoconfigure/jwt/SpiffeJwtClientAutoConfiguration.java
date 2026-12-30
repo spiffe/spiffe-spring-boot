@@ -59,7 +59,7 @@ public class SpiffeJwtClientAutoConfiguration {
                     "With spiffe.jwt.client.auto-apply=true, a default audience would send a JWT-SVID to every host "
                             + "the application calls. Name the hosts in spiffe.jwt.client.audiences.<host> instead.");
         }
-        return new SpiffeJwtAudienceResolver(defaultAudience, client.getAudiences());
+        return SpiffeJwtAudienceResolver.fromHostMap(defaultAudience, client.getAudiences());
     }
 
     @Configuration(proxyBeanMethods = false)
