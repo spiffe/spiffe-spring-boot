@@ -24,7 +24,7 @@ No. It works wherever a SPIFFE agent serves the Workload API: VMs, bare metal or
 
 ### What happens when I run the app without an agent, for example on my laptop? { #without-agent }
 
-If no socket is configured or found, no SPIFFE feature switches on and the app starts exactly as it would without the starter. If the configuration restricts callers (an allow-list, a rule per path, a JWT audience or a `SpiffeAuthorizationPolicy` bean of your own), startup fails instead, because nothing would enforce it: set `spiffe.workload-api.required=false` in your local profile to start anyway. If you set `server.ssl.bundle=spiffe` anyway, startup fails because the bundle does not exist, and the failure report says so; keep that property in a profile that only production uses.
+If no socket is configured or found, no SPIFFE feature switches on and the app starts exactly as it would without the starter. If the configuration restricts callers (an allow-list, a rule per path, a JWT audience or a `SpiffeAuthorizationPolicy` bean of your own), startup fails instead, because nothing would enforce it: set `spiffe.workload-api.required=false` in your local profile to start anyway. If you set `server.ssl.bundle=spiffe` anyway, startup fails because the bundle does not exist, and the failure report says so; keep that property in a profile that is only active where an agent runs, as the `mtls` profile of [Getting started](getting-started.md#step-2-turn-on-mutual-tls) does. In tests, [`@AutoConfigureSpiffe`](testing-your-app.md) supplies an in-memory identity, so that profile starts without an agent.
 
 ### Is it on Maven Central? { #published }
 

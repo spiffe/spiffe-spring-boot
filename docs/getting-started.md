@@ -4,7 +4,7 @@ description: "Add SPIFFE workload identity and mutual TLS to a Spring Boot appli
 
 # Getting Started with SPIFFE Spring Boot
 
-This guide takes a Spring Boot application from plain HTTP to mutual TLS with SPIFFE identities. You will add the starter, enable mTLS with one property, restrict who may call you, and call another service securely.
+This guide takes a Spring Boot application from plain HTTP to mutual TLS with SPIFFE identities. You will add the starter, enable mTLS in one profile, restrict who may call you, and call another service securely.
 
 ## Prerequisites
 
@@ -51,21 +51,36 @@ dependencies {
 
 ## Step 2: Turn on mutual TLS
 
-Point the server at the `spiffe` SSL bundle the starter registers, and ask clients for their certificate:
+mTLS needs the workload's SVID, which only exists where an agent runs, so put the server's TLS settings in a profile of their own, here `mtls`, and leave `application.yaml` without them:
 
-```yaml title="application.yaml"
+```yaml title="application-mtls.yaml"
 server:
   ssl:
     bundle: spiffe        # present our SVID, verify callers against the trust bundle
     client-auth: need     # every caller must present an SVID
+spiffe:
+  workload-api:
+    required: true        # wait for the agent, and fail clearly if it never shows up
 ```
 
-```properties title="application.properties"
+```properties title="application-mtls.properties"
 server.ssl.bundle=spiffe
 server.ssl.client-auth=need
+spiffe.workload-api.required=true
 ```
 
-The server now presents the workload's X.509-SVID and accepts any caller from its own trust domain whose SVID chains to a trusted bundle. When the agent rotates the SVID, the server picks up the new one without a restart. That is all you need to ship. To accept only some callers, add an [allow-list](features.md#peer-authorization) later.
+Activate the profile wherever an agent runs, with `SPRING_PROFILES_ACTIVE=mtls` or `--spring.profiles.active=mtls`. The server then presents the workload's X.509-SVID and accepts any caller from its own trust domain whose SVID chains to a trusted bundle. When the agent rotates the SVID, the server picks up the new one without a restart. That is all you need to ship. To accept only some callers, add an [allow-list](features.md#peer-authorization) later.
+
+What happens without an agent depends on the profile:
+
+<!-- cols: 1,3 -->
+| Profile | No agent socket found |
+|---------|------------------------|
+| default | The starter configures nothing and the app starts on plain HTTP, as if the starter were not there. This is how it runs on a laptop. |
+| `mtls`  | Startup waits up to `spiffe.workload-api.init-timeout` (30s by default) for the socket, then fails with a message that says what to check. Without `spiffe.workload-api.required=true`, it would fail at once instead, because `server.ssl.bundle=spiffe` names an SSL bundle that only exists once the agent has delivered an SVID. |
+
+> [!TIP]
+> In tests, [`@AutoConfigureSpiffe`](testing-your-app.md) gives the application an in-memory identity, so the `mtls` profile starts without an agent too.
 
 ## Step 3: Call another service over mTLS
 
@@ -115,6 +130,9 @@ spec:
   containers:
     - name: orders
       image: example/orders:1.0
+      env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: mtls
       volumeMounts:
         - name: spiffe-workload-api
           mountPath: /spiffe-workload-api
@@ -132,8 +150,7 @@ At startup the app logs the identity it received:
 SPIFFE identity spiffe://example.org/ns/shop/sa/orders obtained from the Workload API at unix:///spiffe-workload-api/spire-agent.sock
 ```
 
-> [!TIP]
-> If no socket is found, the starter configures nothing and the app starts as if it were not there, which keeps local development on plain HTTP simple. In production set `spiffe.workload-api.required=true`, so a missing socket fails startup instead. If a socket is found but no SVID arrives within `spiffe.workload-api.init-timeout` (30s by default), startup fails with a message that says what to check.
+If a socket is found but no SVID arrives within `spiffe.workload-api.init-timeout` (30s by default), startup fails with a message that says what to check, in any profile.
 
 ## Step 5: Check it works
 
@@ -170,5 +187,6 @@ class WhoAmIController {
 - [Choose who may call you](features.md#peer-authorization) with an allow-list of SPIFFE IDs, and read the caller with `@SpiffePeer`.
 - [Add JWT-SVIDs](features.md#jwt-svid-client) to calls that cross a TLS-terminating proxy.
 - [Use Spring Security](features.md#spring-security) to authorize by SPIFFE ID per endpoint.
+- [Test your application](testing-your-app.md) with an in-memory identity and a SPIFFE caller for MockMvc and `WebTestClient`.
 - [Browse every property](properties.md).
 - [See how the starter is tested](testing.md) against a real SPIRE server and agent.

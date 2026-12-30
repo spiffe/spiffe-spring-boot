@@ -1,0 +1,4 @@
+# application.yaml of docs/getting-started.md (loaded as spring.config.name=guide): no TLS settings in the default profile.
+spring:
+  application:
+    name: orders
