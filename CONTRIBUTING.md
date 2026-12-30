@@ -13,6 +13,7 @@ Java 25 builds the project (the jars target Java 17, as Spring Boot does); the M
 ./mvnw verify              # every module and every test, with no agent, cluster or cloud account
 ./mvnw verify -Pspire      # also the *IT classes against a real SPIRE server and agent (needs Docker)
 ./mvnw verify -Pcoverage   # also the aggregate JaCoCo report in spiffe-spring-boot-starter/target/site/jacoco-aggregate
+./mvnw package -Pbenchmark -DskipTests   # the JMH benchmarks, never published: java -jar spiffe-spring-boot-benchmarks/target/benchmarks.jar
 ```
 
 `./mvnw verify` must stay free of live infrastructure: the tests use an in-process fake Workload API on real unix
