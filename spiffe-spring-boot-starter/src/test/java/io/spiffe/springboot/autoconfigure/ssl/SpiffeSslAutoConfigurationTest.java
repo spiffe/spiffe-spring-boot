@@ -97,6 +97,20 @@ class SpiffeSslAutoConfigurationTest {
         });
     }
 
+    @Test
+    @DisplayName("the stores are built once, from the bundle's own snapshot even when first read after a rotation")
+    void storesOfTheSnapshot() {
+        try (TestIdentitySource source = new TestIdentitySource(this.pki, "spiffe://example.org/app")) {
+            X509Snapshot first = source.snapshot();
+            SpiffeSslBundle bundle = new SpiffeSslBundle(source, SpiffeIdMatcher.any(), first);
+            source.rotate();
+
+            assertThat(serial(bundle)).isEqualTo(first.leaf().getSerialNumber());
+            assertThat(bundle.getStores().getKeyStore()).isSameAs(bundle.getStores().getKeyStore());
+            assertThat(bundle.getStores().getTrustStore()).isSameAs(bundle.getStores().getTrustStore());
+        }
+    }
+
     private static java.math.BigInteger serial(SslBundle bundle) {
         try {
             return ((java.security.cert.X509Certificate) bundle.getStores().getKeyStore().getCertificate("spiffe"))

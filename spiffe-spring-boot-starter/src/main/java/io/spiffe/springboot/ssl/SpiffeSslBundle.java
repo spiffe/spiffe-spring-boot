@@ -15,11 +15,14 @@ import org.springframework.boot.ssl.SslBundleKey;
 import org.springframework.boot.ssl.SslManagerBundle;
 import org.springframework.boot.ssl.SslOptions;
 import org.springframework.boot.ssl.SslStoreBundle;
+import org.springframework.util.function.SingletonSupplier;
 
 import javax.net.ssl.SSLContext;
 import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.function.Supplier;
 
 /**
  * An SslBundle with live managers (Netty, HTTP clients pick up rotation by themselves) and a store snapshot (Tomcat
@@ -28,8 +31,9 @@ import java.util.Base64;
  * The key manager always serves the identity source's current X.509 SVID, and the trust manager verifies peers
  * against the current X.509 bundles and then checks their SPIFFE ID against the allow-list. The key store and trust
  * store are in-memory PKCS#12 copies of the snapshot given at construction, protected by a random per-instance
- * password; the trust store holds the CA certificates of every trust domain in that snapshot and carries no SPIFFE ID
- * allow-list, so a consumer that reads the stores instead of the managers does not apply the allow-list.
+ * password, and built when first read, since encrypting the key takes milliseconds and most consumers use the managers.
+ * The trust store holds the CA certificates of every trust domain in that snapshot and carries no SPIFFE ID allow-list,
+ * so a consumer that reads the stores instead of the managers does not apply the allow-list.
  * <p>
  * {@link #createSslContext()} returns a context from java-spiffe's {@link SpiffeSslContextFactory}, which also
  * validates the peer when a TLS session is resumed; contexts built from the managers alone do not.
@@ -53,16 +57,15 @@ public final class SpiffeSslBundle implements SslBundle {
      *
      * @param source   the identity source the managers read the current SVID and bundles from
      * @param allowed  the peer SPIFFE IDs the trust manager accepts
-     * @param snapshot the snapshot the key store and trust store are built from
-     * @throws io.spiffe.springboot.core.exception.SpiffeIdentityException if the key store or trust store cannot be
-     *                                                                      built from the snapshot
+     * @param snapshot the snapshot the key store and trust store are built from, when they are first read
      */
     public SpiffeSslBundle(SpiffeIdentitySource source, SpiffeIdMatcher allowed, X509Snapshot snapshot) {
         this.source = source;
         this.allowed = allowed;
         String password = randomPassword();
-        this.stores = SslStoreBundle.of(SpiffeKeyStores.keyStore(snapshot, password.toCharArray()), password,
-                SpiffeKeyStores.trustStore(snapshot));
+        this.stores = new SnapshotStores(password,
+                SingletonSupplier.of(() -> SpiffeKeyStores.keyStore(snapshot, password.toCharArray())),
+                SingletonSupplier.of(() -> SpiffeKeyStores.trustStore(snapshot)));
         this.key = SslBundleKey.of(password, SpiffeProviderConstants.DEFAULT_ALIAS);
         this.managers = SslManagerBundle.of(
                 SpiffeManagerFactories.keyManagerFactory(new SpiffeKeyManager(source)),
@@ -113,6 +116,25 @@ public final class SpiffeSslBundle implements SslBundle {
                     .build());
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("could not create the SPIFFE SSL context", ex);
+        }
+    }
+
+    private record SnapshotStores(String password, Supplier<KeyStore> keyStore, Supplier<KeyStore> trustStore)
+            implements SslStoreBundle {
+
+        @Override
+        public KeyStore getKeyStore() {
+            return this.keyStore.get();
+        }
+
+        @Override
+        public String getKeyStorePassword() {
+            return this.password;
+        }
+
+        @Override
+        public KeyStore getTrustStore() {
+            return this.trustStore.get();
         }
     }
 
