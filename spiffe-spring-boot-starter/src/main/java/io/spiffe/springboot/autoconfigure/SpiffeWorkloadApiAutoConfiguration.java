@@ -61,13 +61,8 @@ public class SpiffeWorkloadApiAutoConfiguration {
         Duration remaining = api.getInitTimeout().minusNanos(System.nanoTime() - start);
         Duration initTimeout = remaining.isNegative() || remaining.isZero() ? Duration.ofMillis(1) : remaining;
         SpiffeProperties.Jwt.Client jwt = properties.getJwt().getClient();
-        return WorkloadApiIdentitySource.connect(address, WorkloadApiIdentitySource.Options.builder()
-                .initTimeout(initTimeout)
-                .jwtRefreshMargin(jwt.getRefreshMargin())
-                .jwtFetchTimeout(jwt.getFetchTimeout())
-                .svidHint(api.getSvidHint())
-                .maxBackoff(api.getMaxBackoff())
-                .jwtCacheSize(jwt.getCacheSize())
-                .build());
+        return WorkloadApiIdentitySource.connect(address, new WorkloadApiIdentitySource.Options(initTimeout,
+                jwt.getRefreshMargin(), jwt.getFetchTimeout(), api.getSvidHint(), api.getMaxBackoff(),
+                jwt.getCacheSize()));
     }
 }

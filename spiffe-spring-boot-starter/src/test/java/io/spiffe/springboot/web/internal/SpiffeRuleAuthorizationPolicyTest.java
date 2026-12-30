@@ -35,7 +35,7 @@ class SpiffeRuleAuthorizationPolicyTest {
             List.of("spiffe://example.org/ns/shop/*")));
 
     private Decision ask(String peer, String method, String path) {
-        return this.policy.authorize(Request.of((peer != null) ? SpiffeId.parse(peer) : null, method, path));
+        return this.policy.authorize(new Request((peer != null) ? SpiffeId.parse(peer) : null, method, path));
     }
 
     @Test
@@ -108,12 +108,12 @@ class SpiffeRuleAuthorizationPolicyTest {
     void withoutRules() {
         SpiffeRuleAuthorizationPolicy listOnly = new SpiffeRuleAuthorizationPolicy(
                 new Settings(List.of(), List.of(APP)));
-        assertThat(listOnly.authorize(Request.of(SpiffeId.parse(APP), "GET", "/x/../y")).allowed()).isTrue();
-        assertThat(listOnly.authorize(Request.of(SpiffeId.parse(OPS), "GET", "/x")).allowed()).isFalse();
+        assertThat(listOnly.authorize(new Request(SpiffeId.parse(APP), "GET", "/x/../y")).allowed()).isTrue();
+        assertThat(listOnly.authorize(new Request(SpiffeId.parse(OPS), "GET", "/x")).allowed()).isFalse();
         assertThat(listOnly.isEnforcing()).isTrue();
 
         SpiffeRuleAuthorizationPolicy open = new SpiffeRuleAuthorizationPolicy(new Settings(List.of(), List.of()));
-        assertThat(open.authorize(Request.of(null, "GET", "/x")).allowed()).isTrue();
+        assertThat(open.authorize(new Request(null, "GET", "/x")).allowed()).isTrue();
         assertThat(open.isEnforcing()).isFalse();
     }
 
@@ -137,7 +137,7 @@ class SpiffeRuleAuthorizationPolicyTest {
         Rule adminForOps = new Rule(List.of("/admin/**"), List.of(), List.of(OPS));
         AtomicReference<Settings> settings = new AtomicReference<>(new Settings(List.of(adminForOps), List.of()));
         SpiffeRuleAuthorizationPolicy following = new SpiffeRuleAuthorizationPolicy(settings::get);
-        Request appOnAdmin = Request.of(SpiffeId.parse(APP), "GET", "/admin/users");
+        Request appOnAdmin = new Request(SpiffeId.parse(APP), "GET", "/admin/users");
         assertThat(following.authorize(appOnAdmin).allowed()).isFalse();
 
         settings.set(new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of(OPS, APP))), List.of()));
@@ -156,8 +156,8 @@ class SpiffeRuleAuthorizationPolicyTest {
         Rule adminForOps = new Rule(List.of("/admin/**"), List.of(), List.of(OPS));
         AtomicReference<Settings> settings = new AtomicReference<>(new Settings(List.of(adminForOps), List.of(OPS)));
         SpiffeRuleAuthorizationPolicy following = new SpiffeRuleAuthorizationPolicy(settings::get);
-        Request appElsewhere = Request.of(SpiffeId.parse(APP), "GET", "/orders");
-        Request appOnAdmin = Request.of(SpiffeId.parse(APP), "GET", "/admin/users");
+        Request appElsewhere = new Request(SpiffeId.parse(APP), "GET", "/orders");
+        Request appOnAdmin = new Request(SpiffeId.parse(APP), "GET", "/admin/users");
 
         settings.set(new Settings(List.of(adminForOps), List.of()));
         assertThat(following.authorize(appElsewhere).allowed()).as("the general list stays").isFalse();

@@ -51,7 +51,7 @@ class SpiffePeerDenialListenerTest {
 
                     List<SpiffePeerDenial> denials = context.getBean(Listeners.class).denials;
                     assertThat(denials).hasSize(2);
-                    assertThat(denials.get(0)).isEqualTo(SpiffePeerDenial.of(401, null, "GET", "/orders", true,
+                    assertThat(denials.get(0)).isEqualTo(new SpiffePeerDenial(401, null, "GET", "/orders", true,
                             "a SPIFFE X.509-SVID client certificate is required"));
                     assertThat(denials.get(1).status()).isEqualTo(403);
                     assertThat(denials.get(1).peer()).hasToString("spiffe://example.org/mallory");
@@ -73,7 +73,7 @@ class SpiffePeerDenialListenerTest {
 
                     assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
                     assertThat(context.getBean(Listeners.class).denials)
-                            .containsExactly(SpiffePeerDenial.of(401, null, "GET", "/orders", true,
+                            .containsExactly(new SpiffePeerDenial(401, null, "GET", "/orders", true,
                             "a SPIFFE X.509-SVID client certificate is required"));
                 });
     }

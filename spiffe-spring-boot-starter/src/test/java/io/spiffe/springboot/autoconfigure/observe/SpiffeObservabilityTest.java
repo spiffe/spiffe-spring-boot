@@ -132,12 +132,12 @@ class SpiffeObservabilityTest {
             SpiffeMetrics metrics = context.getBean(SpiffeMetrics.class);
             SimpleMeterRegistry registry = bound(metrics);
 
-            metrics.onDenied(SpiffePeerDenial.of(403, SpiffeId.parse("spiffe://example.org/mallory"), "GET", "/orders",
+            metrics.onDenied(new SpiffePeerDenial(403, SpiffeId.parse("spiffe://example.org/mallory"), "GET", "/orders",
                     true, "refused"));
-            metrics.onDenied(SpiffePeerDenial.of(403, SpiffeId.parse("spiffe://example.org/eve"), "GET", "/stock", true,
+            metrics.onDenied(new SpiffePeerDenial(403, SpiffeId.parse("spiffe://example.org/eve"), "GET", "/stock", true,
                     "refused"));
-            metrics.onDenied(SpiffePeerDenial.of(401, null, "GET", "/orders", true, "no SVID"));
-            metrics.onDenied(SpiffePeerDenial.of(403, SpiffeId.parse("spiffe://example.org/eve"), "GET", "/stock", false,
+            metrics.onDenied(new SpiffePeerDenial(401, null, "GET", "/orders", true, "no SVID"));
+            metrics.onDenied(new SpiffePeerDenial(403, SpiffeId.parse("spiffe://example.org/eve"), "GET", "/stock", false,
                     "refused"));
 
             assertThat(registry.get(SpiffeMetrics.PEER_DENIED).tags("status", "403", "mode", "enforce").counter().count())

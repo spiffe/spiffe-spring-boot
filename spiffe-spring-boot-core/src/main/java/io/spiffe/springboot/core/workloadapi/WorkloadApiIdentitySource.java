@@ -6,6 +6,7 @@ import io.spiffe.spiffeid.SpiffeId;
 import io.spiffe.springboot.core.AbstractSpiffeIdentitySource;
 import io.spiffe.springboot.core.X509Snapshot;
 import io.spiffe.springboot.core.exception.SpiffeIdentityException;
+import io.spiffe.springboot.core.jwt.internal.JwtSvidCache;
 import io.spiffe.svid.jwtsvid.JwtSvid;
 import io.spiffe.svid.x509svid.X509Svid;
 import io.spiffe.workloadapi.DefaultWorkloadApiClient;
@@ -49,207 +50,44 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
     /**
      * Tunables; defaults suit a node agent on the same host.
      * <p>
-     * Instances are immutable; use {@link #defaults()} or start from {@link #builder()}.
+     * Components are not validated; a null duration fails when it is used.
+     *
+     * @param initTimeout      how long construction waits for the first X.509 SVID
+     * @param jwtRefreshMargin renew a cached JWT-SVID when it is this close to expiry (it is also renewed at half-life)
+     * @param jwtFetchTimeout  deadline of each JWT-SVID fetch call
+     * @param svidHint         hint of the X.509 SVID to use when the workload has several; null or blank selects the
+     *                         first one returned by the agent. JWT-SVIDs are fetched for that SVID's SPIFFE ID
+     * @param maxBackoff       upper bound of the reconnect delay
+     * @param jwtCacheSize     number of audience sets whose JWT-SVID is cached; the least recently used is evicted
      */
-    public static final class Options {
+    public record Options(Duration initTimeout, Duration jwtRefreshMargin, Duration jwtFetchTimeout, String svidHint,
+            Duration maxBackoff, int jwtCacheSize) {
 
-        private final Duration initTimeout;
-
-        private final Duration jwtRefreshMargin;
-
-        private final Duration jwtFetchTimeout;
-
-        private final String svidHint;
-
-        private final Duration maxBackoff;
-
-        private final int jwtCacheSize;
-
-        private Options(Builder builder) {
-            this.initTimeout = builder.initTimeout;
-            this.jwtRefreshMargin = builder.jwtRefreshMargin;
-            this.jwtFetchTimeout = builder.jwtFetchTimeout;
-            this.svidHint = builder.svidHint;
-            this.maxBackoff = builder.maxBackoff;
-            this.jwtCacheSize = builder.jwtCacheSize;
+        /**
+         * Creates options with a JWT-SVID cache of 256 entries.
+         *
+         * @param initTimeout      how long construction waits for the first X.509 SVID
+         * @param jwtRefreshMargin renew a cached JWT-SVID when it is this close to expiry
+         * @param jwtFetchTimeout  deadline of each JWT-SVID fetch call
+         * @param svidHint         hint of the X.509 SVID to use; null or blank selects the first one. JWT-SVIDs are
+         *                         fetched for that SVID's SPIFFE ID
+         * @param maxBackoff       upper bound of the reconnect delay
+         */
+        public Options(Duration initTimeout, Duration jwtRefreshMargin, Duration jwtFetchTimeout, String svidHint,
+                Duration maxBackoff) {
+            this(initTimeout, jwtRefreshMargin, jwtFetchTimeout, svidHint, maxBackoff,
+                    JwtSvidCache.DEFAULT_MAX_ENTRIES);
         }
 
         /**
          * Returns the default options: 30 s init timeout, 1 min JWT refresh margin, 10 s JWT fetch timeout, no SVID
-         * hint, 30 s maximum backoff, and a JWT-SVID cache of 256 audience sets.
+         * hint, 30 s maximum backoff, and a JWT-SVID cache of 256 entries.
          *
          * @return the default options
          */
         public static Options defaults() {
-            return builder().build();
-        }
-
-        /**
-         * Returns a builder preset with the {@linkplain #defaults() default} values.
-         *
-         * @return a new builder
-         */
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        /**
-         * Returns how long construction waits for the first X.509 SVID.
-         *
-         * @return the init timeout
-         */
-        public Duration initTimeout() {
-            return this.initTimeout;
-        }
-
-        /**
-         * Returns how close to expiry a cached JWT-SVID is renewed (it is also renewed at half-life).
-         *
-         * @return the JWT refresh margin
-         */
-        public Duration jwtRefreshMargin() {
-            return this.jwtRefreshMargin;
-        }
-
-        /**
-         * Returns the deadline of each JWT-SVID fetch call.
-         *
-         * @return the JWT fetch timeout
-         */
-        public Duration jwtFetchTimeout() {
-            return this.jwtFetchTimeout;
-        }
-
-        /**
-         * Returns the hint of the X.509 SVID to use when the workload has several.
-         *
-         * @return the SVID hint, or {@code null} to select the first SVID returned by the agent
-         */
-        public String svidHint() {
-            return this.svidHint;
-        }
-
-        /**
-         * Returns the upper bound of the reconnect delay.
-         *
-         * @return the maximum backoff
-         */
-        public Duration maxBackoff() {
-            return this.maxBackoff;
-        }
-
-        /**
-         * Returns the number of audience sets whose JWT-SVID is cached.
-         *
-         * @return the JWT-SVID cache size
-         */
-        public int jwtCacheSize() {
-            return this.jwtCacheSize;
-        }
-
-        /**
-         * Builds {@link Options}; every value starts at its default.
-         */
-        public static final class Builder {
-
-            private Duration initTimeout = Duration.ofSeconds(30);
-
-            private Duration jwtRefreshMargin = Duration.ofMinutes(1);
-
-            private Duration jwtFetchTimeout = Duration.ofSeconds(10);
-
-            private String svidHint;
-
-            private Duration maxBackoff = Duration.ofSeconds(30);
-
-            private int jwtCacheSize = 256;
-
-            private Builder() {
-            }
-
-            /**
-             * Sets how long construction waits for the first X.509 SVID.
-             *
-             * @param initTimeout the init timeout
-             * @return this builder
-             * @throws NullPointerException if {@code initTimeout} is null
-             */
-            public Builder initTimeout(Duration initTimeout) {
-                this.initTimeout = Objects.requireNonNull(initTimeout, "initTimeout");
-                return this;
-            }
-
-            /**
-             * Sets how close to expiry a cached JWT-SVID is renewed (it is also renewed at half-life).
-             *
-             * @param jwtRefreshMargin the JWT refresh margin
-             * @return this builder
-             * @throws NullPointerException if {@code jwtRefreshMargin} is null
-             */
-            public Builder jwtRefreshMargin(Duration jwtRefreshMargin) {
-                this.jwtRefreshMargin = Objects.requireNonNull(jwtRefreshMargin, "jwtRefreshMargin");
-                return this;
-            }
-
-            /**
-             * Sets the deadline of each JWT-SVID fetch call.
-             *
-             * @param jwtFetchTimeout the JWT fetch timeout
-             * @return this builder
-             * @throws NullPointerException if {@code jwtFetchTimeout} is null
-             */
-            public Builder jwtFetchTimeout(Duration jwtFetchTimeout) {
-                this.jwtFetchTimeout = Objects.requireNonNull(jwtFetchTimeout, "jwtFetchTimeout");
-                return this;
-            }
-
-            /**
-             * Sets the hint of the X.509 SVID to use when the workload has several; JWT-SVIDs are fetched for that
-             * SVID's SPIFFE ID.
-             *
-             * @param svidHint the SVID hint; null or blank selects the first SVID returned by the agent
-             * @return this builder
-             */
-            public Builder svidHint(String svidHint) {
-                this.svidHint = (svidHint == null || svidHint.isBlank()) ? null : svidHint;
-                return this;
-            }
-
-            /**
-             * Sets the upper bound of the reconnect delay.
-             *
-             * @param maxBackoff the maximum backoff
-             * @return this builder
-             * @throws NullPointerException if {@code maxBackoff} is null
-             */
-            public Builder maxBackoff(Duration maxBackoff) {
-                this.maxBackoff = Objects.requireNonNull(maxBackoff, "maxBackoff");
-                return this;
-            }
-
-            /**
-             * Sets the number of audience sets whose JWT-SVID is cached; the least recently used is evicted.
-             *
-             * @param jwtCacheSize the JWT-SVID cache size
-             * @return this builder
-             * @throws IllegalArgumentException if {@code jwtCacheSize} is less than 1
-             */
-            public Builder jwtCacheSize(int jwtCacheSize) {
-                if (jwtCacheSize < 1) {
-                    throw new IllegalArgumentException("jwtCacheSize must be at least 1, was " + jwtCacheSize);
-                }
-                this.jwtCacheSize = jwtCacheSize;
-                return this;
-            }
-
-            /**
-             * Builds the options.
-             *
-             * @return the immutable options
-             */
-            public Options build() {
-                return new Options(this);
-            }
+            return new Options(Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofSeconds(10), null,
+                    Duration.ofSeconds(30));
         }
     }
 

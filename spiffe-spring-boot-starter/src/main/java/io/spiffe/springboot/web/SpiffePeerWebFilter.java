@@ -101,7 +101,7 @@ public final class SpiffePeerWebFilter implements WebFilter {
         if (SpiffePeers.isExcluded(path, this.excludePaths)) {
             return chain.filter(exchange);
         }
-        SpiffeAuthorizationPolicy.Decision decision = this.policy.authorize(SpiffeAuthorizationPolicy.Request.of(
+        SpiffeAuthorizationPolicy.Decision decision = this.policy.authorize(new SpiffeAuthorizationPolicy.Request(
                 peer.orElse(null), exchange.getRequest().getMethod().name(), path));
         // A policy that answers nothing has not allowed the request.
         if (decision != null && decision.allowed()) {

@@ -106,7 +106,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
             return;
         }
         SpiffeAuthorizationPolicy.Decision decision = this.policy
-                .authorize(SpiffeAuthorizationPolicy.Request.of(peer.orElse(null), request.getMethod(), path));
+                .authorize(new SpiffeAuthorizationPolicy.Request(peer.orElse(null), request.getMethod(), path));
         // A policy that answers nothing has not allowed the request.
         if (decision != null && decision.allowed()) {
             chain.doFilter(request, response);

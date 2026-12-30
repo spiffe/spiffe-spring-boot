@@ -151,9 +151,9 @@ class SpiffePeerAuthorizationFilterTest {
         assertThat(refused.getErrorMessage()).isEqualTo("read only");
         assertThat(run(readOnly, "DELETE", "/orders/1", null).getStatus()).isEqualTo(401);
         assertThat(asked).containsExactly(
-                SpiffeAuthorizationPolicy.Request.of(SpiffeId.parse("spiffe://example.org/a"), "GET", "/orders/1"),
-                SpiffeAuthorizationPolicy.Request.of(SpiffeId.parse("spiffe://example.org/a"), "DELETE", "/orders/1"),
-                SpiffeAuthorizationPolicy.Request.of(null, "DELETE", "/orders/1"));
+                new SpiffeAuthorizationPolicy.Request(SpiffeId.parse("spiffe://example.org/a"), "GET", "/orders/1"),
+                new SpiffeAuthorizationPolicy.Request(SpiffeId.parse("spiffe://example.org/a"), "DELETE", "/orders/1"),
+                new SpiffeAuthorizationPolicy.Request(null, "DELETE", "/orders/1"));
     }
 
     @Test
