@@ -336,6 +336,8 @@ String payments(@AuthenticationPrincipal Jwt jwt) {
 
 Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation off the event loop.
 
+Clients reuse a JWT-SVID for half its lifetime, so the decoder verifies each token once: it keeps up to 1024 validated tokens and serves a repeated one until it expires, without checking its signature again. All of them are discarded as soon as the agent sends new JWT bundles, and refused tokens are never kept.
+
 ### Alongside an identity provider { #jwt-coexistence }
 
 An application that already validates user tokens keeps doing so. If it has one other decoder, its own `JwtDecoder` bean or the one Spring Boot builds from `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `jwk-set-uri` or `public-key-location`, the starter leaves that decoder in place and puts a `@Primary` routing decoder in front of it:
