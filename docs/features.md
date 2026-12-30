@@ -4,7 +4,7 @@ description: "Everything SPIFFE Spring Boot auto-configures: the spiffe SSL bund
 
 # Features: mTLS, authorization, JWT-SVIDs and Actuator
 
-Everything on this page is auto-configured. Each feature only switches on when its trigger is present, so you pay for nothing you do not use. Every feature also requires `spiffe.enabled` (`true` by default), and all of them except the Spring Security helpers need an identity source.
+Everything on this page is auto-configured. Each feature only switches on when its trigger is present, so you pay for nothing you do not use. Every feature also requires `spiffe.enabled` (`true` by default), and all of them except the Spring Security helpers and the `@SpiffePeer` argument need an identity source.
 
 <!-- cols: 2,3 -->
 | Feature | Activated when |
@@ -199,7 +199,7 @@ Map<String, String> hello(@SpiffePeer SpiffeId caller) {
 
 Without a client certificate the request gets `401`; use `@SpiffePeer(required = false)` to receive `null` instead.
 
-The argument only ever comes from a certificate the TLS layer verified, never from the request: without an agent, or in a `@WebMvcTest` or `@WebFluxTest` slice, a `?caller=` parameter is not bound to it and the request gets `401` (or `null`) too.
+The argument only ever comes from a certificate the TLS layer verified, never from the request: without an agent, with `spiffe.enabled=false`, or in a `@WebMvcTest` or `@WebFluxTest` slice, a `?caller=` parameter is not bound to it and the request gets `401` (or `null`) too.
 
 ## Spring Security
 

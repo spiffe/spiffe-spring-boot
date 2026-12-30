@@ -71,10 +71,23 @@ class SpiffePeerResolverAutoConfigurationTest {
     }
 
     @Test
-    @DisplayName("spiffe.enabled=false turns the resolvers off, and a non-web application has none")
-    void disabledOrNotWeb() {
-        this.servlet.withPropertyValues("spiffe.enabled=false")
-                .run(context -> assertThat(context).doesNotHaveBean("spiffePeerWebMvcConfigurer"));
+    @DisplayName("spiffe.enabled=false keeps the resolvers, so a spoofed ?caller= is still refused")
+    void disabled() {
+        this.servlet.withPropertyValues("spiffe.enabled=false").run(context -> {
+            assertThat(context).hasBean("spiffePeerWebMvcConfigurer");
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build();
+            mvc.perform(get("/required").param("caller", "spiffe://x/y")).andExpect(status().isUnauthorized());
+        });
+        this.reactive.withPropertyValues("spiffe.enabled=false").run(context -> {
+            assertThat(context).hasBean("spiffePeerWebFluxConfigurer");
+            WebTestClient.bindToApplicationContext(context).build().get().uri("/required?caller=spiffe://x/y")
+                    .exchange().expectStatus().isUnauthorized();
+        });
+    }
+
+    @Test
+    @DisplayName("a non-web application has no resolver")
+    void notWeb() {
         new ApplicationContextRunner().withConfiguration(AUTO_CONFIGURATIONS)
                 .run(context -> assertThat(context).doesNotHaveBean("spiffePeerWebMvcConfigurer")
                         .doesNotHaveBean("spiffePeerWebFluxConfigurer"));

@@ -4,7 +4,6 @@ import io.spiffe.springboot.web.SpiffePeer;
 import io.spiffe.springboot.web.SpiffePeerArgumentResolver;
 import io.spiffe.springboot.web.SpiffePeerReactiveArgumentResolver;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +18,7 @@ import java.util.List;
 /**
  * Resolves {@link SpiffePeer} controller parameters in every web application, with or without a SPIFFE identity.
  * <p>
- * Active in a servlet or reactive web application unless {@code spiffe.enabled} is {@code false}; unlike
+ * Active in every servlet or reactive web application, even with {@code spiffe.enabled=false}, and unlike
  * {@link SpiffeWebAutoConfiguration} it needs no identity source. Without it Spring would bind a {@code @SpiffePeer}
  * parameter by its default rules, a {@code String} from a request parameter of the same name, which any caller can
  * set. The resolvers read only the peer the TLS layer verified: with no SPIFFE identity there is none, so a required
@@ -30,7 +29,6 @@ import java.util.List;
  */
 @AutoConfiguration
 @ConditionalOnWebApplication
-@ConditionalOnBooleanProperty(name = "spiffe.enabled", matchIfMissing = true)
 public class SpiffePeerResolverAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
