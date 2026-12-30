@@ -71,8 +71,8 @@ class SpiffeJwtTrustDomainTest {
         }
 
         @Override
-        public void addListener(SpiffeIdentityListener listener) {
-            this.delegate.addListener(listener);
+        public ListenerRegistration addListener(SpiffeIdentityListener listener) {
+            return this.delegate.addListener(listener);
         }
 
         @Override

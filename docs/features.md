@@ -35,7 +35,7 @@ Everything on this page is auto-configured. Each feature only switches on when i
 | `snapshot()` | SVID, bundles and validity, read atomically |
 | `fetchJwtSvid(audience, ...)` | a JWT-SVID for the audiences, cached until it nears expiry |
 | `jwtBundles()` | the JWT signing keys used to validate inbound JWT-SVIDs |
-| `addListener(listener)` | a callback on every rotation |
+| `addListener(listener)` | a callback on every rotation; closing the returned registration removes it |
 | `sourceType()` | where the identity comes from, such as `workload-api` |
 
 ```java

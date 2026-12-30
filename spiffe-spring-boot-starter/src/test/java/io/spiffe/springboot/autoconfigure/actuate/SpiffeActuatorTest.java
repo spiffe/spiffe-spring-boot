@@ -98,11 +98,6 @@ class SpiffeActuatorTest {
             public String sourceType() {
                 return "test";
             }
-
-            @Override
-            public void close() {
-                // Nothing to release in this stub.
-            }
         };
     }
 

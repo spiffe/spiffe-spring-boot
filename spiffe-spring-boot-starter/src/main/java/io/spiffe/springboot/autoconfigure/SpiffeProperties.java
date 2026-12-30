@@ -637,6 +637,9 @@ public class SpiffeProperties {
             /** How many audience sets keep a cached JWT-SVID; the least recently used one is evicted beyond that. */
             private int cacheSize = 256;
 
+            /** Deadline of each JWT-SVID fetch from the Workload API. */
+            private Duration fetchTimeout = Duration.ofSeconds(10);
+
             /**
              * Returns the audience used when neither the request nor the host map names one
              * ({@code spiffe.jwt.client.default-audience}); unset by default.
@@ -737,6 +740,26 @@ public class SpiffeProperties {
              */
             public void setCacheSize(int cacheSize) {
                 this.cacheSize = cacheSize;
+            }
+
+            /**
+             * Returns the deadline of each JWT-SVID fetch from the Workload API
+             * ({@code spiffe.jwt.client.fetch-timeout}); defaults to 10 seconds.
+             *
+             * @return the JWT-SVID fetch timeout
+             */
+            public Duration getFetchTimeout() {
+                return this.fetchTimeout;
+            }
+
+            /**
+             * Sets the deadline of each JWT-SVID fetch from the Workload API
+             * ({@code spiffe.jwt.client.fetch-timeout}).
+             *
+             * @param fetchTimeout the JWT-SVID fetch timeout
+             */
+            public void setFetchTimeout(Duration fetchTimeout) {
+                this.fetchTimeout = fetchTimeout;
             }
         }
 

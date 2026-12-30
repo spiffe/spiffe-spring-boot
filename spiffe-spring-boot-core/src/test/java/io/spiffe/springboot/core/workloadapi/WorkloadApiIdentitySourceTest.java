@@ -49,8 +49,13 @@ class WorkloadApiIdentitySourceTest {
     }
 
     private WorkloadApiIdentitySource connect(Duration initTimeout, String svidHint) {
-        WorkloadApiIdentitySource.Options options = new WorkloadApiIdentitySource.Options(initTimeout,
-                Duration.ofSeconds(30), Duration.ofSeconds(5), svidHint, Duration.ofMillis(200));
+        WorkloadApiIdentitySource.Options options = WorkloadApiIdentitySource.Options.builder()
+                .initTimeout(initTimeout)
+                .jwtRefreshMargin(Duration.ofSeconds(30))
+                .jwtFetchTimeout(Duration.ofSeconds(5))
+                .svidHint(svidHint)
+                .maxBackoff(Duration.ofMillis(200))
+                .build();
         return WorkloadApiIdentitySource.connect(WorkloadApiAddress.parse(this.server.address()), options);
     }
 
@@ -170,8 +175,12 @@ class WorkloadApiIdentitySourceTest {
         this.server = FakeWorkloadApiServer.unixSocket();
         this.server.pushX509(this.pki, ALICE);
         this.source = WorkloadApiIdentitySource.connect(WorkloadApiAddress.parse(this.server.address()),
-                new WorkloadApiIdentitySource.Options(Duration.ofSeconds(10), Duration.ofSeconds(30),
-                        Duration.ofSeconds(5), null, Duration.ofMillis(300)));
+                WorkloadApiIdentitySource.Options.builder()
+                        .initTimeout(Duration.ofSeconds(10))
+                        .jwtRefreshMargin(Duration.ofSeconds(30))
+                        .jwtFetchTimeout(Duration.ofSeconds(5))
+                        .maxBackoff(Duration.ofMillis(300))
+                        .build());
         assertThat(this.source.spiffeId()).hasToString(ALICE);
 
         this.server.stop();
@@ -230,6 +239,9 @@ class WorkloadApiIdentitySourceTest {
         assertThat(defaults.jwtFetchTimeout()).isEqualTo(Duration.ofSeconds(10));
         assertThat(defaults.svidHint()).isNull();
         assertThat(defaults.maxBackoff()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(defaults.jwtCacheSize()).isEqualTo(256);
+        assertThatThrownBy(() -> WorkloadApiIdentitySource.Options.builder().jwtCacheSize(0))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private Workload.X509SVID svid(String spiffeId, String hint) {

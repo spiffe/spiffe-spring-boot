@@ -28,9 +28,4 @@ final class SpireMintedIdentity extends AbstractSpiffeIdentitySource {
     public String sourceType() {
         return "minted";
     }
-
-    @Override
-    public void close() {
-        shutdownNotifier();
-    }
 }
