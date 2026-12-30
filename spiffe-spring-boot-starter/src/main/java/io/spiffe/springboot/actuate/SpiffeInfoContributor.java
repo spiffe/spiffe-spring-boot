@@ -15,7 +15,7 @@ import java.util.Map;
  * sorted names of the trust domains in the X.509 bundle set. When no SVID is available yet, the exception thrown by
  * {@link SpiffeIdentitySource#snapshot()} propagates to the caller.
  */
-public class SpiffeInfoContributor implements InfoContributor {
+public final class SpiffeInfoContributor implements InfoContributor {
 
     private final SpiffeIdentitySource source;
 

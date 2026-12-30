@@ -91,7 +91,7 @@ public final class SpiffePeers {
         if (listeners.isEmpty()) {
             return;
         }
-        SpiffePeerDenial denial = new SpiffePeerDenial(status, peer, method, path, enforced, reason);
+        SpiffePeerDenial denial = SpiffePeerDenial.of(status, peer, method, path, enforced, reason);
         for (SpiffePeerDenialListener listener : listeners) {
             try {
                 listener.onDenied(denial);

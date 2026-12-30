@@ -17,7 +17,7 @@ import java.io.IOException;
  * header is sent as is. The JWT-SVID is fetched synchronously from the {@link SpiffeIdentitySource} (usually from its
  * cache); if that fetch fails, its exception propagates and the request is not sent.
  */
-public class SpiffeJwtClientHttpRequestInterceptor implements ClientHttpRequestInterceptor {
+public final class SpiffeJwtClientHttpRequestInterceptor implements ClientHttpRequestInterceptor {
 
     private final SpiffeIdentitySource source;
 

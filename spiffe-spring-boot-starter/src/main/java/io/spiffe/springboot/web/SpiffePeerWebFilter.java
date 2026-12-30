@@ -1,7 +1,6 @@
 package io.spiffe.springboot.web;
 
 import io.spiffe.spiffeid.SpiffeId;
-import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.SslInfo;
 import org.springframework.web.server.ServerWebExchange;
@@ -31,71 +30,56 @@ import java.util.concurrent.atomic.AtomicReference;
  * <li>if the policy refuses a caller that has a SPIFFE ID, the response is completed with HTTP 403 Forbidden and an
  * empty body.</li>
  * </ul>
- * In audit-only mode nothing is refused: an exchange that would get a 401 or a 403 is logged at WARN, at most once a
+ * In {@link SpiffeAuthorizationMode#AUDIT audit} mode nothing is refused: an exchange that would get a 401 or a 403 is logged at WARN, at most once a
  * minute per caller, then proceeds. {@link SpiffePeerDenialListener}s hear of every refusal, enforced or audited.
  *
  * @see SpiffePeerAuthorizationFilter
  */
-public class SpiffePeerWebFilter implements WebFilter {
+public final class SpiffePeerWebFilter implements WebFilter {
 
     private final SpiffeAuthorizationPolicy policy;
 
-    private final List<String> excludePaths;
+    private final SpiffeAuditLog audit = new SpiffeAuditLog();
 
-    private final SpiffeAuditLog audit;
+    private volatile List<String> excludePaths = List.of();
+
+    private volatile SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
 
     private final AtomicReference<List<SpiffePeerDenialListener>> denialListeners = new AtomicReference<>(List.of());
 
     /**
-     * Creates a filter that enforces the given allow-list outside the given exclude paths.
+     * Creates a filter that enforces the given policy on every request, with no excluded path.
+     * <p>
+     * Use {@link SpiffeAuthorizationPolicy#allowing(io.spiffe.springboot.core.tls.SpiffeIdMatcher)} for a single
+     * allow-list, {@link #setExcludePaths(List)} to skip some paths and {@link #setMode(SpiffeAuthorizationMode)} to
+     * only audit refusals.
      *
-     * @param allowed      the SPIFFE IDs allowed to call; {@link SpiffeIdMatcher#any()} records the peer without
-     *                     enforcing anything
-     * @param excludePaths Ant-style path patterns, relative to the application context path, that skip enforcement
-     * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
+     * @param policy decides on every request that is not excluded
+     * @throws NullPointerException if {@code policy} is null
      */
-    public SpiffePeerWebFilter(SpiffeIdMatcher allowed, List<String> excludePaths) {
-        this(SpiffeAuthorizationPolicy.allowing(allowed), excludePaths);
-    }
-
-    /**
-     * Creates a filter that enforces the given allow-list, or only audits it, outside the given exclude paths.
-     *
-     * @param allowed      the SPIFFE IDs allowed to call; {@link SpiffeIdMatcher#any()} records the peer without
-     *                     enforcing anything
-     * @param excludePaths Ant-style path patterns, relative to the application context path, that skip enforcement
-     * @param auditOnly    {@code true} to let through each request the allow-list would refuse, and log it at WARN at most
-     *                     once a minute per caller
-     * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
-     */
-    public SpiffePeerWebFilter(SpiffeIdMatcher allowed, List<String> excludePaths, boolean auditOnly) {
-        this(SpiffeAuthorizationPolicy.allowing(allowed), excludePaths, auditOnly);
-    }
-
-    /**
-     * Creates a filter that enforces the given policy outside the given exclude paths.
-     *
-     * @param policy       decides on every request that is not excluded
-     * @param excludePaths Ant-style path patterns, relative to the application path, that skip enforcement
-     * @throws NullPointerException if an argument or an element of {@code excludePaths} is {@code null}
-     */
-    public SpiffePeerWebFilter(SpiffeAuthorizationPolicy policy, List<String> excludePaths) {
-        this(policy, excludePaths, false);
-    }
-
-    /**
-     * Creates a filter that enforces the given policy, or only audits it, outside the given exclude paths.
-     *
-     * @param policy       decides on every request that is not excluded
-     * @param excludePaths Ant-style path patterns, relative to the application path, that skip enforcement
-     * @param auditOnly    {@code true} to let through each request the policy refuses, and log it at WARN at most once a
-     *                     minute per caller
-     * @throws NullPointerException if an argument or an element of {@code excludePaths} is {@code null}
-     */
-    public SpiffePeerWebFilter(SpiffeAuthorizationPolicy policy, List<String> excludePaths, boolean auditOnly) {
+    public SpiffePeerWebFilter(SpiffeAuthorizationPolicy policy) {
         this.policy = Objects.requireNonNull(policy, "policy");
+    }
+
+    /**
+     * Sets the paths that skip enforcement; none by default.
+     *
+     * @param excludePaths Ant-style path patterns, relative to the application context path, that skip enforcement
+     * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
+     */
+    public void setExcludePaths(List<String> excludePaths) {
         this.excludePaths = List.copyOf(excludePaths);
-        this.audit = auditOnly ? new SpiffeAuditLog() : null;
+    }
+
+    /**
+     * Sets what the filter does with a request the policy refuses; {@link SpiffeAuthorizationMode#ENFORCE} by default.
+     *
+     * @param mode {@link SpiffeAuthorizationMode#ENFORCE} to refuse the request, {@link SpiffeAuthorizationMode#AUDIT}
+     *             to let it through and log it at WARN at most once a minute per caller
+     * @throws NullPointerException if {@code mode} is null
+     */
+    public void setMode(SpiffeAuthorizationMode mode) {
+        this.mode = Objects.requireNonNull(mode, "mode");
     }
 
     /**
@@ -117,7 +101,7 @@ public class SpiffePeerWebFilter implements WebFilter {
         if (SpiffePeers.isExcluded(path, this.excludePaths)) {
             return chain.filter(exchange);
         }
-        SpiffeAuthorizationPolicy.Decision decision = this.policy.authorize(new SpiffeAuthorizationPolicy.Request(
+        SpiffeAuthorizationPolicy.Decision decision = this.policy.authorize(SpiffeAuthorizationPolicy.Request.of(
                 peer.orElse(null), exchange.getRequest().getMethod().name(), path));
         // A policy that answers nothing has not allowed the request.
         if (decision != null && decision.allowed()) {
@@ -125,11 +109,12 @@ public class SpiffePeerWebFilter implements WebFilter {
         }
         HttpStatus status = peer.isEmpty() ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
         String reason = SpiffePeers.reason(decision);
+        boolean enforced = this.mode == SpiffeAuthorizationMode.ENFORCE;
         // The whole path, context path included, as the servlet filter reports it.
         String fullPath = exchange.getRequest().getPath().value();
         SpiffePeers.denied(this.denialListeners.get(), status.value(), peer.orElse(null),
-                exchange.getRequest().getMethod().name(), fullPath, this.audit == null, reason);
-        if (this.audit != null) {
+                exchange.getRequest().getMethod().name(), fullPath, enforced, reason);
+        if (!enforced) {
             this.audit.refused(exchange.getRequest().getMethod().name(), fullPath, peer, status.value(), reason);
             return chain.filter(exchange);
         }

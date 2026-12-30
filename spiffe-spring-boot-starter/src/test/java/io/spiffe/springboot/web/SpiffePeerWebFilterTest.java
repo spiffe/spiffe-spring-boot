@@ -54,10 +54,17 @@ class SpiffePeerWebFilterTest {
         return reached.get() ? null : (HttpStatus) exchange.getResponse().getStatusCode();
     }
 
+    private SpiffePeerWebFilter filter(SpiffeAuthorizationMode mode) {
+        SpiffePeerWebFilter filter = new SpiffePeerWebFilter(SpiffeAuthorizationPolicy.allowing(this.allowed));
+        filter.setExcludePaths(List.of("/actuator/**"));
+        filter.setMode(mode);
+        return filter;
+    }
+
     @Test
     @DisplayName("allow-list: through for listed, 403 for unlisted, 401 for no certificate, excluded paths skip")
     void enforced() {
-        SpiffePeerWebFilter filter = new SpiffePeerWebFilter(this.allowed, List.of("/actuator/**"));
+        SpiffePeerWebFilter filter = filter(SpiffeAuthorizationMode.ENFORCE);
         assertThat(run(filter, "/x", this.pki.issue("spiffe://example.org/a").chain())).isNull();
         assertThat(run(filter, "/x", this.pki.issue("spiffe://example.org/b").chain())).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(run(filter, "/x", null)).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -67,7 +74,7 @@ class SpiffePeerWebFilterTest {
     @Test
     @DisplayName("audit mode lets through what the allow-list would refuse, and logs each such request")
     void audit(CapturedOutput output) {
-        SpiffePeerWebFilter filter = new SpiffePeerWebFilter(this.allowed, List.of("/actuator/**"), true);
+        SpiffePeerWebFilter filter = filter(SpiffeAuthorizationMode.AUDIT);
 
         assertThat(run(filter, "/orders", this.pki.issue("spiffe://example.org/b").chain())).isNull();
         assertThat(output).contains("SPIFFE audit: GET /orders would be refused (403")
@@ -80,7 +87,7 @@ class SpiffePeerWebFilterTest {
     @Test
     @DisplayName("audit mode logs nothing for an allowed caller")
     void auditIsQuietWhenAllowed(CapturedOutput output) {
-        SpiffePeerWebFilter filter = new SpiffePeerWebFilter(this.allowed, List.of("/actuator/**"), true);
+        SpiffePeerWebFilter filter = filter(SpiffeAuthorizationMode.AUDIT);
         assertThat(run(filter, "/orders", this.pki.issue("spiffe://example.org/a").chain())).isNull();
         assertThat(output).doesNotContain("SPIFFE audit");
     }

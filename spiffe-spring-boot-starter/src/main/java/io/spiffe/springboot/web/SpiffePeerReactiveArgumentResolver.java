@@ -18,7 +18,7 @@ import reactor.core.publisher.Mono;
  * {@code false}, the result is empty, so the parameter is {@code null}. A {@link String} parameter receives the string
  * form of the SPIFFE ID.
  */
-public class SpiffePeerReactiveArgumentResolver implements HandlerMethodArgumentResolver {
+public final class SpiffePeerReactiveArgumentResolver implements HandlerMethodArgumentResolver {
 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {

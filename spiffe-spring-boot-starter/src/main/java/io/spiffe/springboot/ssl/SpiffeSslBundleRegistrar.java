@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * the new snapshot. A bundle that fails to refresh is logged as a warning and the other bundles are still refreshed;
  * updates that arrive before the bundles are first registered are ignored.
  */
-public class SpiffeSslBundleRegistrar implements SslBundleRegistrar, SpiffeIdentityListener {
+public final class SpiffeSslBundleRegistrar implements SslBundleRegistrar, SpiffeIdentityListener {
 
     private static final Log log = LogFactory.getLog(SpiffeSslBundleRegistrar.class);
 

@@ -17,7 +17,7 @@ import reactor.core.scheduler.Schedulers;
  * on the subscribing thread; otherwise it is fetched on the bounded-elastic scheduler, since a cache miss is a blocking
  * call to the identity source. If the fetch fails, the returned {@link Mono} errors and the request is not sent.
  */
-public class SpiffeJwtExchangeFilterFunction implements ExchangeFilterFunction {
+public final class SpiffeJwtExchangeFilterFunction implements ExchangeFilterFunction {
 
     private final SpiffeIdentitySource source;
 

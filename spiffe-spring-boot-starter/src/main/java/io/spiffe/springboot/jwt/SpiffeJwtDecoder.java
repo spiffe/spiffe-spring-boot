@@ -24,7 +24,7 @@ import java.util.Map;
  * {@link JwtException}. On success, the returned {@link Jwt} carries the token's header and the JWT-SVID claims,
  * converted as Spring Security's own decoders do ({@link MappedJwtClaimSetConverter#withDefaults}).
  */
-public class SpiffeJwtDecoder implements JwtDecoder {
+public final class SpiffeJwtDecoder implements JwtDecoder {
 
     // The same claim conversion as Spring Security's own decoders: exp, iat and nbf become Instants, aud a list.
     private static final MappedJwtClaimSetConverter CLAIMS = MappedJwtClaimSetConverter.withDefaults(Map.of());
