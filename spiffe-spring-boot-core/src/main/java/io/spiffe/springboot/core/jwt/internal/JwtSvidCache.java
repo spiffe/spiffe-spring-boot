@@ -39,8 +39,10 @@ import java.util.logging.Logger;
  * </ul>
  * There is at most one fetch in flight per audience set: concurrent callers that need to wait share its result or its
  * failure, for one minute at most, and callers for other audience sets are never held up by it. If a fetch fails, its
- * exception propagates to the callers waiting for it and the previous entry, if any, is kept; a failed background
- * renewal is logged as a warning and tried again on the next call.
+ * exception propagates to the callers waiting for it and the previous entry, if any, is kept. A failed background
+ * renewal is tried again on a later call, no sooner than one second after the failure, doubling up to thirty seconds
+ * while the failures go on; the first failure is logged as a warning and the repeats at {@code FINE}, until a fetch
+ * for that audience set succeeds. Callers that have to wait for a fetch are never held back by this backoff.
  * <p>
  * The cache holds at most its maximum number of entries and evicts the least recently used one beyond that, so
  * audiences taken from request data cannot grow it without limit. It is thread-safe.
@@ -60,6 +62,10 @@ public final class JwtSvidCache {
     // A caller joining another's fetch waits this long at most, so a fetcher that hangs cannot block every later call.
     private static final Duration MAX_WAIT = Duration.ofMinutes(1);
 
+    private static final Duration FIRST_RENEWAL_BACKOFF = Duration.ofSeconds(1);
+
+    private static final Duration MAX_RENEWAL_BACKOFF = Duration.ofSeconds(30);
+
     /** The backend call the cache wraps. */
     @FunctionalInterface
     public interface Fetcher {
@@ -78,6 +84,9 @@ public final class JwtSvidCache {
     private record Cached(JwtSvid svid, Instant fetchedAt, Instant expiresAt) {
     }
 
+    private record Backoff(Instant retryAt, Duration delay) {
+    }
+
     private final Fetcher fetcher;
 
     private final Duration refreshMargin;
@@ -90,6 +99,9 @@ public final class JwtSvidCache {
     private final Map<SortedSet<String>, Cached> entries;
 
     private final Map<SortedSet<String>, CompletableFuture<Cached>> inFlight = new ConcurrentHashMap<>();
+
+    // Audience sets whose background renewal keeps failing; removed on the next successful fetch or eviction.
+    private final Map<SortedSet<String>, Backoff> renewalBackoff = new ConcurrentHashMap<>();
 
     /**
      * Creates a cache that measures time with the system UTC clock and renews on the calling thread.
@@ -137,7 +149,11 @@ public final class JwtSvidCache {
         this.entries = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<SortedSet<String>, Cached> eldest) {
-                return size() > maxEntries;
+                boolean evict = size() > maxEntries;
+                if (evict) {
+                    JwtSvidCache.this.renewalBackoff.remove(eldest.getKey());
+                }
+                return evict;
             }
         };
     }
@@ -183,6 +199,7 @@ public final class JwtSvidCache {
         synchronized (this.entries) {
             this.entries.clear();
         }
+        this.renewalBackoff.clear();
     }
 
     private static SortedSet<String> key(String audience, String... extraAudiences) {
@@ -251,6 +268,10 @@ public final class JwtSvidCache {
     }
 
     private void refreshInBackground(SortedSet<String> key, String audience, String... extraAudiences) {
+        Backoff backoff = this.renewalBackoff.get(key);
+        if (backoff != null && this.clock.instant().isBefore(backoff.retryAt())) {
+            return;
+        }
         CompletableFuture<Cached> mine = new CompletableFuture<>();
         if (this.inFlight.putIfAbsent(key, mine) != null) {
             return;
@@ -260,13 +281,25 @@ public final class JwtSvidCache {
                 try {
                     fetch(key, mine, audience, extraAudiences);
                 } catch (RuntimeException ex) {
-                    log.log(Level.WARNING, ex, () -> "could not renew the JWT-SVID for " + key + " ahead of time");
+                    renewalFailed(key, ex);
                 }
             });
         } catch (RejectedExecutionException ex) {
             this.inFlight.remove(key, mine);
             mine.completeExceptionally(ex);
         }
+    }
+
+    private void renewalFailed(SortedSet<String> key, RuntimeException ex) {
+        Backoff previous = this.renewalBackoff.get(key);
+        Duration delay = (previous == null) ? FIRST_RENEWAL_BACKOFF : capped(previous.delay().multipliedBy(2));
+        this.renewalBackoff.put(key, new Backoff(this.clock.instant().plus(delay), delay));
+        Level level = (previous == null) ? Level.WARNING : Level.FINE;
+        log.log(level, ex, () -> "could not renew the JWT-SVID for " + key + " ahead of time; next try in " + delay);
+    }
+
+    private static Duration capped(Duration delay) {
+        return (delay.compareTo(MAX_RENEWAL_BACKOFF) > 0) ? MAX_RENEWAL_BACKOFF : delay;
     }
 
     /** Runs the one fetch for a key that {@code mine} stands for, and publishes its result to the callers waiting. */
@@ -277,6 +310,7 @@ public final class JwtSvidCache {
             synchronized (this.entries) {
                 this.entries.put(key, entry);
             }
+            this.renewalBackoff.remove(key);
             mine.complete(entry);
             return entry;
         } catch (RuntimeException ex) {
