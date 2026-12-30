@@ -334,7 +334,7 @@ String payments(@AuthenticationPrincipal Jwt jwt) {
 }
 ```
 
-Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation off the event loop.
+Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation on the event loop, where it never blocks: it only reads the JWT bundles the starter already holds.
 
 Clients reuse a JWT-SVID for half its lifetime, so the decoder verifies each token once: it keeps up to 1024 validated tokens and serves a repeated one until it expires, without checking its signature again. All of them are discarded as soon as the agent sends new JWT bundles, and refused tokens are never kept.
 
