@@ -37,10 +37,11 @@ class AbstractSpiffeIdentitySourceTest {
             source.addListener(second::add);
             removed.close();
             removed.close();
-            source.rotate();
-            await().atMost(Duration.ofSeconds(5)).until(() -> second.size() == 1);
+            X509Snapshot rotated = source.rotate();
+            // The constructor's notification may still be queued, so a listener can also see the first snapshot.
+            await().atMost(Duration.ofSeconds(5)).until(() -> second.contains(rotated));
             // One notification task calls the listeners in registration order, so the shared one has run by now.
-            assertThat(first).hasSize(1);
+            assertThat(first).containsExactlyElementsOf(second);
         }
     }
 
