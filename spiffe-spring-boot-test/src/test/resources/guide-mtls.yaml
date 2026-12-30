@@ -1,8 +1,0 @@
-# application-mtls.yaml of docs/getting-started.md, step 2, unchanged.
-server:
-  ssl:
-    bundle: spiffe        # present our SVID, verify callers against the trust bundle
-    client-auth: need     # every caller must present an SVID
-spiffe:
-  workload-api:
-    required: true        # wait for the agent, and fail clearly if it never shows up

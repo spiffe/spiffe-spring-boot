@@ -83,18 +83,13 @@ There is no release yet. Snapshots of `main` are published to the Maven Central 
 ```
 
 ```yaml
-# application-mtls.yaml: a profile that is active wherever an agent runs (SPRING_PROFILES_ACTIVE=mtls)
 server:
   ssl:
     bundle: spiffe          # the server presents its SVID and verifies callers against the trust bundle
     client-auth: need
-spiffe:
-  workload-api:
-    required: true          # wait for the agent, and fail with a clear message if it never shows up
 ```
 
-That is the whole integration. Keep these lines out of `application.yaml`: `server.ssl.bundle=spiffe` names a bundle
-that only exists once an agent has delivered an SVID, so without an agent it fails startup. To accept only some callers, add an allow-list later
+That is the whole integration. To accept only some callers, add an allow-list later
 ([authorizing callers](https://spiffe.github.io/spiffe-spring-boot/features.html#peer-authorization)). The starter finds the agent socket in this order:
 1. `spiffe.workload-api.socket`
 2. `SPIFFE_ENDPOINT_SOCKET`
@@ -107,10 +102,9 @@ that only exists once an agent has delivered an SVID, so without an agent it fai
 | `/run/spire/agent-sockets/api.sock` | SPIRE |
 | `/spiffe-workload-api/spire-agent.sock` | SPIRE (CSI driver) |
 
-If no agent is found, nothing is configured and the app starts exactly as it would without the starter, with three exceptions:
+If no agent is found, nothing is configured and the app starts exactly as it would without the starter, with two exceptions:
 - `spiffe.workload-api.required=true` makes the agent mandatory: startup waits for the socket and fails without it. Use it in production, and always with Spring AOT or a native image, where the decision would otherwise be taken at build time. Spring AOT is tested; a GraalVM native image is not, and the starter ships no native-image hints.
 - If an allow-list, a rule or a JWT audience is configured (`spiffe.mtls.server.allowed-ids`, `spiffe.mtls.server.rules`, `spiffe.ssl.allowed-ids`, `spiffe.ssl.bundles.<name>.allowed-ids`, `spiffe.jwt.resource-server.audiences`), or the application defines a `SpiffeAuthorizationPolicy` bean, and no socket is configured or found, startup fails rather than leave it unenforced. Set `spiffe.workload-api.required=false` to start without SPIFFE anyway, for example on a developer machine.
-- `server.ssl.bundle=spiffe` fails startup, because the `spiffe` bundle does not exist; that is why it lives in the `mtls` profile above. In tests, `@AutoConfigureSpiffe` from `spiffe-spring-boot-test` supplies an in-memory identity instead ([testing your application](https://spiffe.github.io/spiffe-spring-boot/testing-your-app.html)).
 
 ## What gets configured
 
