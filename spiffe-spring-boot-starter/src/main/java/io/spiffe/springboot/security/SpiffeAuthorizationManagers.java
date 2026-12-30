@@ -50,7 +50,6 @@ public final class SpiffeAuthorizationManagers {
      */
     public static <T> AuthorizationManager<T> hasSpiffeId(String... patterns) {
         if (patterns.length == 0) {
-            // SpiffeIdMatcher reads an empty list as "any SPIFFE ID", which must never be what an explicit rule means.
             throw new IllegalArgumentException("hasSpiffeId requires at least one SPIFFE ID pattern");
         }
         SpiffeIdMatcher matcher = SpiffeIdMatcher.of(List.of(patterns));

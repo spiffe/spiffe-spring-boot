@@ -4,6 +4,9 @@ import io.spiffe.spiffeid.SpiffeId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collection;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -17,11 +20,22 @@ class SpiffeIdMatcherTest {
     }
 
     @Test
-    @DisplayName("empty means any ID")
+    @DisplayName("an empty or missing list is refused, never read as any ID")
     void empty() {
-        assertThat(SpiffeIdMatcher.of(java.util.List.of()).isAny()).isTrue();
+        assertThatIllegalArgumentException().isThrownBy(() -> SpiffeIdMatcher.of(List.of()))
+                .withMessageContaining("at least one SPIFFE ID pattern");
+        assertThatIllegalArgumentException().isThrownBy(() -> SpiffeIdMatcher.of((Collection<String>) null));
+        assertThatIllegalArgumentException().isThrownBy(() -> SpiffeIdMatcher.of());
+    }
+
+    @Test
+    @DisplayName("any() is the explicit way to accept any ID")
+    void any() {
+        assertThat(SpiffeIdMatcher.any().isAny()).isTrue();
         assertThat(SpiffeIdMatcher.any().matches(id("spiffe://a.org/x"))).isTrue();
         assertThat(SpiffeIdMatcher.any().matches(null)).isFalse();
+        assertThat(SpiffeIdMatcher.any()).hasToString("any SPIFFE ID");
+        assertThat(SpiffeIdMatcher.of("spiffe://a.org").isAny()).isFalse();
     }
 
     @Test

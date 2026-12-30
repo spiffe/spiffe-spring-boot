@@ -189,7 +189,9 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         Compiled(Settings settings) {
             this.settings = settings;
             this.rules = settings.rules().stream().map(CompiledRule::new).toList();
-            this.allowed = SpiffeIdMatcher.of(settings.allowedIds());
+            // No general list means no check here; the matcher itself never reads an empty list as any.
+            this.allowed = settings.allowedIds().isEmpty() ? SpiffeIdMatcher.any()
+                    : SpiffeIdMatcher.of(settings.allowedIds());
         }
     }
 
@@ -206,7 +208,7 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
                 throw new IllegalArgumentException("an mTLS authorization rule needs at least one path: " + rule);
             }
             if (rule.allowedIds().isEmpty()) {
-                // An empty list would read as "any SPIFFE ID", which a rule should never mean by omission.
+                // Checked here for a message that names the rule; a rule never means "any SPIFFE ID" by omission.
                 throw new IllegalArgumentException(
                         "an mTLS authorization rule needs at least one allowed SPIFFE ID: " + rule);
             }

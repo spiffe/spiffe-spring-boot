@@ -25,12 +25,15 @@ import java.util.logging.Logger;
  * <li>{@code spiffe://td/prefix/*} matches every ID whose string form starts with {@code spiffe://td/prefix/}, at any
  * depth, but not {@code spiffe://td/prefix} itself;</li>
  * <li>{@code spiffe://td} matches every ID in trust domain {@code td};</li>
- * <li>{@code *} matches every ID, from any trusted bundle: an explicit way to say what an empty list means.</li>
+ * <li>{@code *} matches every ID, from any trusted bundle.</li>
  * </ul>
  * Unlike java-spiffe's {@link SpiffeIdVerifier#acceptIdPrefix}, which also accepts the prefix itself, a
  * {@code prefix/*} pattern only matches IDs below the prefix; list the prefix as an exact ID to accept it too.
  * <p>
- * An empty pattern list matches any ID. A null ID never matches. The matcher only authorizes an ID: it must be applied
+ * There is no implicit "any": a null or empty pattern list is refused, so a list that is missing by mistake can never
+ * open access. {@code *} or {@link #any()} is the only way to accept any SPIFFE ID; a caller that gives an empty
+ * setting a meaning of its own (such as the workload's own trust domain) maps it to explicit patterns first. A null ID
+ * never matches. The matcher only authorizes an ID: it must be applied
  * to an ID whose certificate chain or token signature has already been verified.
  * <p>
  * Instances are thread-safe. One made by {@link #of} is immutable; one made by {@link #refreshing} follows its
@@ -42,7 +45,7 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
 
     private static final String ANY_PATTERN = "*";
 
-    private static final SpiffeIdMatcher ANY = new SpiffeIdMatcher(List.of());
+    private static final SpiffeIdMatcher ANY = new SpiffeIdMatcher(List.of(ANY_PATTERN));
 
     private static final Logger log = Logger.getLogger(SpiffeIdMatcher.class.getName());
 
@@ -79,12 +82,13 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
      * <p>
      * The source is read on every match, and the patterns are parsed again only when they differ from the last ones.
      * The first patterns are validated here. If later ones are invalid, the matcher keeps the last valid ones and logs
-     * a warning: a typing mistake in a refresh neither opens the list nor closes it. Since an empty list accepts any
-     * SPIFFE ID, a refresh that empties a non-empty list is refused the same way; only a restart opens a list.
+     * a warning: a typing mistake in a refresh neither opens the list nor closes it. A null or empty list is invalid,
+     * as for {@link #of(Collection)}: refused at creation, and ignored with a warning on a refresh.
      *
-     * @param source supplies the current patterns; {@code null} or empty means any SPIFFE ID
+     * @param source supplies the current patterns, at least one
      * @return a matcher for the source's current patterns
-     * @throws IllegalArgumentException                     if a first pattern is null, or neither * nor spiffe://...
+     * @throws IllegalArgumentException                     if the first patterns are null or empty, or one is null or
+     *                                                      neither * nor spiffe://...
      * @throws io.spiffe.exception.InvalidSpiffeIdException if a first pattern is not a valid SPIFFE ID or trust domain
      */
     public static SpiffeIdMatcher refreshing(Supplier<? extends Collection<String>> source) {
@@ -112,13 +116,6 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
         }
         // A copy that may hold a null, which List.copyOf would refuse before the patterns are validated.
         List<String> now = (read == null) ? List.of() : new ArrayList<>(read);
-        if (now.isEmpty() && !last.patterns.isEmpty()) {
-            if (!now.equals(this.refused.getAndSet(now))) {
-                log.warning(() -> "ignoring the new empty list of allowed SPIFFE IDs, which would widen it; "
-                        + "still accepting " + last + ". Restart the application to apply an empty list");
-            }
-            return last;
-        }
         try {
             SpiffeIdMatcher next = of(now);
             this.current.set(next);
@@ -146,20 +143,23 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
     }
 
     /**
-     * Each pattern is spiffe://td/exact/path, spiffe://td/prefix/*, spiffe://td (the whole trust domain), or * (any
-     * ID); empty means any.
+     * Creates a matcher from patterns: spiffe://td/exact/path, spiffe://td/prefix/*, spiffe://td (the whole trust
+     * domain), or * (any ID).
      * <p>
-     * Patterns are validated eagerly, so a misconfiguration fails here rather than at match time. Note that a null or
-     * empty collection yields a matcher that accepts every SPIFFE ID.
+     * Patterns are validated eagerly, so a misconfiguration fails here rather than at match time. At least one pattern
+     * is required: a null or empty collection is refused rather than read as "any SPIFFE ID" or "none"; pass
+     * {@code *}, or use {@link #any()}, to accept any SPIFFE ID.
      *
-     * @param patterns the accepted patterns; may be null or empty
-     * @return a matcher for the patterns, or {@link #any()} if there are none
-     * @throws IllegalArgumentException                     if a pattern is null, or neither * nor spiffe://...
+     * @param patterns the accepted patterns; at least one
+     * @return a matcher for the patterns
+     * @throws IllegalArgumentException                     if there is no pattern, or a pattern is null or neither *
+     *                                                      nor spiffe://...
      * @throws io.spiffe.exception.InvalidSpiffeIdException if a pattern is not a valid SPIFFE ID or trust domain
      */
     public static SpiffeIdMatcher of(Collection<String> patterns) {
         if (patterns == null || patterns.isEmpty()) {
-            return ANY;
+            throw new IllegalArgumentException(
+                    "at least one SPIFFE ID pattern is required; use * to accept any SPIFFE ID");
         }
         return new SpiffeIdMatcher(List.copyOf(patterns));
     }
@@ -167,10 +167,11 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
     /**
      * Creates a matcher from patterns given as varargs; see {@link #of(Collection)}.
      *
-     * @param patterns the accepted patterns; none means any
-     * @return a matcher for the patterns, or {@link #any()} if there are none
+     * @param patterns the accepted patterns; at least one
+     * @return a matcher for the patterns
      * @throws NullPointerException                         if the array or any of its elements is null
-     * @throws IllegalArgumentException                     if a pattern is neither {@code *} nor {@code spiffe://...}
+     * @throws IllegalArgumentException                     if there is no pattern, or one is neither {@code *} nor
+     *                                                      {@code spiffe://...}
      * @throws io.spiffe.exception.InvalidSpiffeIdException if a pattern is not a valid SPIFFE ID or trust domain
      */
     public static SpiffeIdMatcher of(String... patterns) {
@@ -180,18 +181,17 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
     /**
      * Tells whether this matcher accepts every SPIFFE ID.
      *
-     * @return {@code true} if the matcher has no patterns, or the {@code *} pattern, and so accepts any non-null ID
+     * @return {@code true} if the matcher has the {@code *} pattern, and so accepts any non-null ID
      */
     public boolean isAny() {
-        List<String> current = resolve().patterns;
-        return current.isEmpty() || current.contains(ANY_PATTERN);
+        return resolve().patterns.contains(ANY_PATTERN);
     }
 
     /**
      * Tells whether the given SPIFFE ID is accepted; same as {@link #test(SpiffeId)}.
      *
      * @param id the SPIFFE ID to check; may be null
-     * @return {@code true} if a pattern matches (or the matcher accepts any ID), {@code false} otherwise or for null
+     * @return {@code true} if a pattern matches, {@code false} otherwise or for null
      */
     public boolean matches(SpiffeId id) {
         return test(id);
@@ -202,11 +202,7 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
         if (id == null) {
             return false;
         }
-        SpiffeIdMatcher matcher = resolve();
-        if (matcher.patterns.isEmpty()) {
-            return true;
-        }
-        return matcher.rules.stream().anyMatch(rule -> rule.test(id));
+        return resolve().rules.stream().anyMatch(rule -> rule.test(id));
     }
 
     /**
@@ -251,6 +247,6 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
     @Override
     public String toString() {
         SpiffeIdMatcher matcher = resolve();
-        return matcher.patterns.isEmpty() ? "any SPIFFE ID" : "one of " + matcher.patterns;
+        return matcher.patterns.contains(ANY_PATTERN) ? "any SPIFFE ID" : "one of " + matcher.patterns;
     }
 }

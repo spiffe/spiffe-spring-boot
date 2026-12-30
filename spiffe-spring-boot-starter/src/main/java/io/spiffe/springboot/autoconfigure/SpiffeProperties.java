@@ -264,7 +264,7 @@ public class SpiffeProperties {
         /** Name of the default bundle, as used in server.ssl.bundle or spring.http.clients.ssl.bundle. */
         private String bundleName = "spiffe";
 
-        /** Peer SPIFFE IDs the default bundle's trust manager accepts; empty means the workload's trust domain, * any. */
+        /** Peer SPIFFE IDs the default bundle accepts; empty means the workload's own trust domain only, * any. */
         private List<String> allowedIds = new ArrayList<>();
 
         /** Extra named bundles with their own peer allow-list, typically one per upstream service. */
@@ -417,7 +417,7 @@ public class SpiffeProperties {
                 AUDIT
             }
 
-            /** Client SPIFFE IDs allowed to call this application; empty disables enforcement. */
+            /** Client SPIFFE IDs allowed to call this application; empty means no HTTP check unless rules are set. */
             private List<String> allowedIds = new ArrayList<>();
 
             /** What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. */
@@ -750,7 +750,7 @@ public class SpiffeProperties {
             /** Audiences this application accepts; setting any activates the SPIFFE JwtDecoder. */
             private List<String> audiences = new ArrayList<>();
 
-            /** Caller SPIFFE IDs accepted; empty means the workload's own trust domain, * any trusted ID. */
+            /** Caller SPIFFE IDs accepted; empty means the workload's own trust domain only, * any trusted ID. */
             private List<String> allowedIds = new ArrayList<>();
 
             /** Keep the application's other JwtDecoder for tokens that are not JWT-SVIDs, and route between the two. */
