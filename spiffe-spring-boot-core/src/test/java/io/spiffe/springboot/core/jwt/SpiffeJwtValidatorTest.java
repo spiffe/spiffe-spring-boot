@@ -93,6 +93,20 @@ class SpiffeJwtValidatorTest {
     }
 
     @Test
+    @DisplayName("an ID taken off a refreshing allow-list is refused at once, even with its token cached")
+    void allowListChangeAppliesToCachedTokens() throws Exception {
+        AtomicReference<List<String>> ids = new AtomicReference<>(List.of(ALICE));
+        SpiffeJwtValidator validator = new SpiffeJwtValidator(() -> this.bundles, Set.of("api"),
+                SpiffeIdMatcher.refreshing(ids::get));
+        String token = this.minter.mint(ALICE, List.of("api"), Duration.ofMinutes(5));
+        validator.validate(token);
+
+        ids.set(List.of("spiffe://example.org/bob"));
+        assertThatThrownBy(() -> validator.validate(token)).isInstanceOf(JwtSvidException.class)
+                .hasMessageContaining("not allowed");
+    }
+
+    @Test
     @DisplayName("a new JWT bundle set discards the cached tokens, so a removed signer is refused at once")
     void bundleChangeInvalidatesTheCache() throws Exception {
         AtomicReference<JwtBundleSet> current = new AtomicReference<>(this.bundles);

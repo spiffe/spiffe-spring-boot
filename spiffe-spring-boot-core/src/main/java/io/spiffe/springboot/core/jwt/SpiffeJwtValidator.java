@@ -94,7 +94,8 @@ public final class SpiffeJwtValidator {
      * Picks an expected audience that the token carries, then checks, through {@code JwtSvid.parseAndValidate} with
      * that audience, the token's structure and algorithm, the audience, the expiry, and the signature against the
      * authority of the current bundle for the subject's trust domain; then checks the subject SPIFFE ID against the
-     * allowed IDs. A token validated before against the same bundle set is only checked for expiry.
+     * allowed IDs. A token validated before against the same bundle set is only checked for
+     * expiry and against the allowed IDs.
      *
      * @param token the compact-serialized JWT-SVID, for example a bearer token
      * @return the validated JWT-SVID
@@ -117,13 +118,18 @@ public final class SpiffeJwtValidator {
                 this.validated.remove(token, hit);
                 throw new JwtSvidException("Token has expired");
             }
-            return hit.svid();
+            return requireAllowed(hit.svid());
         }
         JwtSvid svid = verify(token, current);
+        requireAllowed(svid);
+        remember(token, new Validated(svid, current));
+        return svid;
+    }
+
+    private JwtSvid requireAllowed(JwtSvid svid) throws JwtSvidException {
         if (!this.allowed.matches(svid.getSpiffeId())) {
             throw new JwtSvidException("SPIFFE ID " + svid.getSpiffeId() + " is not allowed: " + this.allowed);
         }
-        remember(token, new Validated(svid, current));
         return svid;
     }
 
