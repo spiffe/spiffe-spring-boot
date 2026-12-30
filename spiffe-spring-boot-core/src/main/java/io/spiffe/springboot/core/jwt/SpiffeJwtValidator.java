@@ -27,9 +27,9 @@ import java.util.function.Supplier;
  * Callers present the same token many times (JWT-SVID clients reuse one for half its lifetime), so the validator keeps
  * the last validated tokens, up to {@value #MAX_CACHED_TOKENS}, keyed by the whole token string. A cached token is
  * served without verifying its signature again while it has not expired according to the validator's clock and the
- * supplier still returns the very bundle set it was verified against: any new bundle set instance discards the cache,
- * so the supplier should return a new instance on every change rather than alter one in place with
- * {@code JwtBundleSet.put}, which the validator cannot notice. Failures are never cached.
+ * supplier still returns the very bundle set it was verified against, otherwise it is verified again; so the supplier
+ * should return a new instance on every change rather than alter one in place with {@code JwtBundleSet.put}, which the
+ * validator cannot notice. Failures are never cached.
  * <p>
  * Instances are thread-safe, provided the bundle supplier is.
  */
@@ -52,9 +52,6 @@ public final class SpiffeJwtValidator {
     private final Clock clock;
 
     private final ConcurrentMap<String, Validated> validated = new ConcurrentHashMap<>();
-
-    // The bundle set the cache was last filled from; a different instance clears it.
-    private volatile JwtBundleSet cachedFor;
 
     /**
      * Creates a validator that checks the expiry of cached tokens with the system UTC clock.
@@ -113,12 +110,8 @@ public final class SpiffeJwtValidator {
         if (current == null) {
             throw new SpiffeIdentityException("no JWT bundles are available yet to validate a JWT-SVID");
         }
-        if (this.cachedFor != current) {
-            this.cachedFor = current;
-            this.validated.clear();
-        }
         Validated hit = this.validated.get(token);
-        // The bundle check also covers an entry put by a validation that started before the bundles changed.
+        // An entry verified against an older bundle set is never served.
         if (hit != null && hit.bundles() == current) {
             if (hit.svid().getExpiry().toInstant().isBefore(this.clock.instant())) {
                 this.validated.remove(token, hit);

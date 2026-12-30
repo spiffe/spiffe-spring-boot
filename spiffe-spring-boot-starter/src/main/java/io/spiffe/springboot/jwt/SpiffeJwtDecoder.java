@@ -1,7 +1,6 @@
 package io.spiffe.springboot.jwt;
 
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.util.Base64URL;
+import com.nimbusds.jwt.SignedJWT;
 import io.spiffe.exception.JwtSvidException;
 import io.spiffe.springboot.core.exception.SpiffeIdentityException;
 import io.spiffe.springboot.core.jwt.SpiffeJwtValidator;
@@ -53,8 +52,7 @@ public final class SpiffeJwtDecoder implements JwtDecoder {
         }
         Map<String, Object> headers;
         try {
-            // The token is validated, so only its header segment needs decoding here.
-            headers = JWSHeader.parse(new Base64URL(token.substring(0, token.indexOf('.')))).toJSONObject();
+            headers = SignedJWT.parse(token).getHeader().toJSONObject();
         } catch (ParseException ex) {
             throw new BadJwtException("cannot parse JWT-SVID header", ex);
         }

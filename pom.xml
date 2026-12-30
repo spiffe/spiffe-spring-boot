@@ -192,13 +192,6 @@
             </build>
         </profile>
         <!-- Integration tests against a real SPIRE server and agent (*IT classes): needs Docker. -->
-        <!-- JMH benchmarks: ./mvnw -Pbenchmark package -DskipTests, then java -jar spiffe-spring-boot-benchmarks/target/benchmarks.jar. -->
-        <profile>
-            <id>benchmark</id>
-            <modules>
-                <module>spiffe-spring-boot-benchmarks</module>
-            </modules>
-        </profile>
         <profile>
             <id>spire</id>
             <build>

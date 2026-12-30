@@ -204,6 +204,57 @@ class JwtSvidCacheTest {
         }
     }
 
+    @Test
+    @DisplayName("an agent outage over 10,000 calls makes a handful of renewal attempts and logs one warning")
+    void renewalOutage() {
+        AtomicBoolean down = new AtomicBoolean();
+        AtomicInteger attempts = new AtomicInteger();
+        JwtSvidCache cache = new JwtSvidCache((audience, extra) -> {
+            attempts.incrementAndGet();
+            if (down.get()) {
+                throw new IllegalStateException("agent down");
+            }
+            return fetch(audience, extra);
+        }, Duration.ofMinutes(1), this.clock, 16, Runnable::run);
+        AtomicInteger warnings = new AtomicInteger();
+        Logger logger = Logger.getLogger(JwtSvidCache.class.getName());
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.incrementAndGet();
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.setUseParentHandlers(false);
+        logger.addHandler(handler);
+        try {
+            JwtSvid first = cache.get("bob");
+            // Past half-life, before the refresh margin: every call wants a background renewal for two minutes.
+            this.clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+            attempts.set(0);
+            down.set(true);
+            for (int i = 0; i < 10_000; i++) {
+                assertThat(cache.get("bob")).isSameAs(first);
+                this.clock.advance(Duration.ofMillis(12));
+            }
+            // Attempts at 0, 1, 3, 7, 15, 31, 61, 91 seconds; without backoff there would be one per call.
+            assertThat(attempts).hasValue(8);
+            assertThat(warnings).hasValue(1);
+        } finally {
+            logger.removeHandler(handler);
+            logger.setUseParentHandlers(true);
+        }
+    }
+
     /** Advances the clock a second at a time until the cache schedules a renewal again. */
     private long secondsUntilNextRenewal(JwtSvidCache cache, List<Runnable> scheduled) {
         for (long seconds = 1; seconds <= 60; seconds++) {
