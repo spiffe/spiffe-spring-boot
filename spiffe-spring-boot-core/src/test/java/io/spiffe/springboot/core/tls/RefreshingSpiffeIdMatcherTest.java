@@ -49,22 +49,14 @@ class RefreshingSpiffeIdMatcherTest {
     }
 
     @Test
-    @DisplayName("an empty or missing first list means any SPIFFE ID, as for a fixed matcher")
+    @DisplayName("an empty or missing first list is refused, as for a fixed matcher")
     void emptyFirstList() {
-        AtomicReference<List<String>> source = new AtomicReference<>(List.of());
-        SpiffeIdMatcher open = SpiffeIdMatcher.refreshing(source::get);
-        assertThat(open.isAny()).isTrue();
-        assertThat(open.matches(BOB)).isTrue();
-
-        source.set(null);
-        assertThat(open.isAny()).isTrue();
-
-        source.set(List.of("spiffe://example.org/alice"));
-        assertThat(open.matches(BOB)).isFalse();
+        assertThatThrownBy(() -> SpiffeIdMatcher.refreshing(List::of)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SpiffeIdMatcher.refreshing(() -> null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("a refresh that empties a non-empty list is ignored, since an empty list would accept any SPIFFE ID")
+    @DisplayName("a refresh that empties the list is ignored: it neither opens nor closes it")
     void emptyingRefreshIsIgnored() {
         this.patterns.set(List.of());
         assertThat(this.matcher.isAny()).isFalse();
@@ -73,6 +65,16 @@ class RefreshingSpiffeIdMatcherTest {
 
         this.patterns.set(null);
         assertThat(this.matcher.matches(BOB)).isFalse();
+        assertThat(this.matcher.matches(ALICE)).isTrue();
+    }
+
+    @Test
+    @DisplayName("a refresh to * opens the list explicitly")
+    void starRefresh() {
+        this.patterns.set(List.of("*"));
+        assertThat(this.matcher.isAny()).isTrue();
+        assertThat(this.matcher.matches(BOB)).isTrue();
+        assertThat(this.matcher).hasToString("any SPIFFE ID");
     }
 
     @Test

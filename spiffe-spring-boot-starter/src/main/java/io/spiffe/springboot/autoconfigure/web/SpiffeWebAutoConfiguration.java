@@ -4,10 +4,8 @@ import io.spiffe.springboot.autoconfigure.SpiffeProperties;
 import io.spiffe.springboot.autoconfigure.SpiffeWorkloadApiAutoConfiguration;
 import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
-import io.spiffe.springboot.web.SpiffePeerArgumentResolver;
 import io.spiffe.springboot.web.SpiffePeerAuthorizationFilter;
 import io.spiffe.springboot.web.SpiffePeerDenialListener;
-import io.spiffe.springboot.web.SpiffePeerReactiveArgumentResolver;
 import io.spiffe.springboot.web.SpiffePeerWebFilter;
 import io.spiffe.springboot.web.SpiffeRuleAuthorizationPolicy;
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,23 +22,21 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.reactive.config.WebFluxConfigurer;
-import org.springframework.web.reactive.result.method.annotation.ArgumentResolverConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Puts the mTLS caller's SPIFFE ID on every request, enforces spiffe.mtls.server.allowed-ids, and resolves @SpiffePeer.
+ * Puts the mTLS caller's SPIFFE ID on every request and enforces spiffe.mtls.server.allowed-ids.
  * <p>
  * Active when a {@link SpiffeIdentitySource} bean exists and {@code spiffe.enabled} is not {@code false}. In a servlet
  * web application it registers a {@link SpiffePeerAuthorizationFilter} (ordered ahead of Spring Security, and backing
- * off when a bean named {@code spiffePeerAuthorizationFilter} exists) and a {@link WebMvcConfigurer} adding
- * {@link SpiffePeerArgumentResolver}. In a reactive web application it registers a {@link SpiffePeerWebFilter}
- * (ordered ahead of Spring Security too, and backing off when a bean of that type exists) and a
- * {@link WebFluxConfigurer} adding {@link SpiffePeerReactiveArgumentResolver}.
+ * off when a bean named {@code spiffePeerAuthorizationFilter} exists). In a reactive web application it registers a
+ * {@link SpiffePeerWebFilter} (ordered ahead of Spring Security too, and backing off when a bean of that type exists).
+ * {@code @SpiffePeer} parameters are resolved by {@link SpiffePeerResolverAutoConfiguration}, which needs no identity
+ * source.
  * Both filters ask the {@link SpiffeAuthorizationPolicy} bean, by default a {@link SpiffeRuleAuthorizationPolicy} built
  * from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}. They use
  * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to everything under the
@@ -93,16 +89,6 @@ public class SpiffeWebAutoConfiguration {
             registration.setOrder(FILTER_ORDER);
             return registration;
         }
-
-        @Bean
-        WebMvcConfigurer spiffePeerWebMvcConfigurer() {
-            return new WebMvcConfigurer() {
-                @Override
-                public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
-                    resolvers.add(new SpiffePeerArgumentResolver());
-                }
-            };
-        }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -120,16 +106,6 @@ public class SpiffeWebAutoConfiguration {
                     server.getMode() == SpiffeProperties.Mtls.Server.Mode.AUDIT);
             filter.setDenialListeners(denialListeners.orderedStream().toList());
             return filter;
-        }
-
-        @Bean
-        WebFluxConfigurer spiffePeerWebFluxConfigurer() {
-            return new WebFluxConfigurer() {
-                @Override
-                public void configureArgumentResolvers(ArgumentResolverConfigurer configurer) {
-                    configurer.addCustomResolver(new SpiffePeerReactiveArgumentResolver());
-                }
-            };
         }
     }
 

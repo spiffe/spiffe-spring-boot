@@ -98,6 +98,10 @@ The error message names the socket the starter used and gives the agent's answer
 
 Prefer mTLS whenever the TLS connection reaches your service directly: the identity is proven by the handshake itself. Use JWT-SVIDs when something in between terminates TLS, such as an ingress, an API gateway or a mesh sidecar.
 
+### What does an empty `allowed-ids` mean? { #empty-allow-list }
+
+It depends on the property, and it is never an accidental "any ID": an empty `spiffe.ssl.allowed-ids` or `spiffe.jwt.resource-server.allowed-ids` accepts the workload's own trust domain only, and an empty `spiffe.mtls.server.allowed-ids` turns the HTTP check off unless rules are set. Write `*` to accept any ID from a trusted bundle. The [table in the features page](features.md#id-patterns) puts the three side by side.
+
 ### My Kubernetes probes get 401 or 403. { #exclude-health }
 
 The peer authorization filter does not check the Actuator endpoints (`/actuator/**`, or your `management.endpoints.web.base-path`) and the error page (`/error`, or your `server.error.path`) by default (canonical paths only). If your probes hit other paths, add them to `spiffe.mtls.server.exclude-paths`, or serve Actuator on a separate management port.

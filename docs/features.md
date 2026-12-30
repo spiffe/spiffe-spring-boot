@@ -124,7 +124,16 @@ Every `allowed-ids` property in the starter accepts four forms:
 | `spiffe://example.org` | any ID in the trust domain |
 | `*` | any ID from a trusted bundle, federated trust domains included |
 
-An empty `spiffe.ssl.allowed-ids`, `spiffe.ssl.bundles.<name>.allowed-ids` or `spiffe.jwt.resource-server.allowed-ids` accepts the workload's own trust domain only, as java-spiffe makes accepting any ID an explicit choice; write `*` to accept federated trust domains too.
+An empty list never means "any ID" by accident; what it means depends on the property:
+
+<!-- cols: 2,3 -->
+| Property | When empty |
+|-----------------------------|-------------------------------------------|
+| `spiffe.ssl.allowed-ids`, `spiffe.ssl.bundles.<name>.allowed-ids` | the workload's own trust domain only |
+| `spiffe.jwt.resource-server.allowed-ids` | the workload's own trust domain only |
+| `spiffe.mtls.server.allowed-ids` | no HTTP check, unless `spiffe.mtls.server.rules` are set |
+
+Write `*` to accept federated trust domains too, as java-spiffe makes accepting any ID an explicit choice. A rule in `spiffe.mtls.server.rules`, `SpiffeAuthorizationManagers.hasSpiffeId()` and `@spiffe.hasId()` need at least one pattern.
 
 Patterns are checked at startup: an invalid one fails the application rather than silently matching nothing.
 
@@ -189,6 +198,8 @@ Map<String, String> hello(@SpiffePeer SpiffeId caller) {
 ```
 
 Without a client certificate the request gets `401`; use `@SpiffePeer(required = false)` to receive `null` instead.
+
+The argument only ever comes from a certificate the TLS layer verified, never from the request: without an agent, or in a `@WebMvcTest` or `@WebFluxTest` slice, a `?caller=` parameter is not bound to it and the request gets `401` (or `null`) too.
 
 ## Spring Security
 
