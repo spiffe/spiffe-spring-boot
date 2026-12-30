@@ -41,7 +41,7 @@ class AbstractSpiffeIdentitySourceTest {
             // The constructor's notification may still be queued, so a listener can also see the first snapshot.
             await().atMost(Duration.ofSeconds(5)).until(() -> second.contains(rotated));
             // One notification task calls the listeners in registration order, so the shared one has run by now.
-            assertThat(first).containsExactlyElementsOf(second);
+            assertThat(first).containsOnlyOnce(rotated);
         }
     }
 
