@@ -21,6 +21,7 @@ Durations accept Spring Boot's usual formats, such as `30s`, `5m` or `1h`. Every
 | `spiffe.jwt.client.auto-apply` | `false` | Add the bearer token to every RestClient, RestTemplate and WebClient built by Spring Boot, for the hosts in audiences. |
 | `spiffe.jwt.client.cache-size` | `256` | How many audience sets keep a cached JWT-SVID; the least recently used one is evicted beyond that. |
 | `spiffe.jwt.client.default-audience` | — | Audience used when neither the request nor the host map names one; refused with auto-apply. |
+| `spiffe.jwt.client.fetch-timeout` | `10s` | Deadline of each JWT-SVID fetch from the Workload API. |
 | `spiffe.jwt.client.refresh-margin` | `1m` | Renew a cached JWT-SVID when it has less than this left. |
 | `spiffe.jwt.resource-server.allowed-ids` | — | Caller SPIFFE IDs accepted; empty means the workload's own trust domain only, \* any trusted ID. |
 | `spiffe.jwt.resource-server.audiences` | — | Audiences this application accepts; setting any activates the SPIFFE JwtDecoder. |
