@@ -52,4 +52,21 @@ class SpiffeJwtValidatorTest {
                 .isInstanceOf(JwtSvidException.class).hasMessageContaining("not allowed");
         assertThatThrownBy(() -> open.validate("not-a-jwt")).isInstanceOf(JwtSvidException.class);
     }
+
+    @Test
+    @DisplayName("accepts a token carrying any one of the expected audiences, and refuses one carrying none")
+    void anyAudience() throws Exception {
+        SpiffeJwtValidator validator = new SpiffeJwtValidator(() -> this.bundles, Set.of("api", "admin"),
+                SpiffeIdMatcher.any());
+        assertThat(validator.validate(this.minter.mint(ALICE, List.of("admin"), Duration.ofMinutes(5)))
+                .getAudience()).containsExactly("admin");
+        assertThat(validator.validate(this.minter.mint(ALICE, List.of("other", "api"), Duration.ofMinutes(5)))
+                .getSpiffeId()).hasToString(ALICE);
+        assertThatThrownBy(() -> validator.validate(this.minter.mint(ALICE, List.of("other"), Duration.ofMinutes(5))))
+                .isInstanceOf(JwtSvidException.class).hasMessageContaining("[admin, api]");
+        assertThatThrownBy(() -> validator.validate(
+                new JwtMinter("example.org").mint(ALICE, List.of("api"), Duration.ofMinutes(5))))
+                .isInstanceOf(JwtSvidException.class);
+        assertThatThrownBy(() -> validator.validate("not-a-jwt")).isInstanceOf(JwtSvidException.class);
+    }
 }

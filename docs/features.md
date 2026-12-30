@@ -305,7 +305,7 @@ Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.r
 
 ## Validating inbound JWT-SVIDs { #jwt-svid-resource-server }
 
-Name the audiences you accept, and Spring Security's resource server validates bearer JWT-SVIDs against the agent's JWT bundles:
+Name the audiences you accept, and Spring Security's resource server validates bearer JWT-SVIDs against the agent's JWT bundles. A token is accepted when its `aud` claim contains at least one of them, as Spring Security's own audience validation does:
 
 ```yaml
 spiffe:
