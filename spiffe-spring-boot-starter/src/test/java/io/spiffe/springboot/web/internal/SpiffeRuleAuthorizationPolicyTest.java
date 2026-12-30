@@ -1,10 +1,10 @@
-package io.spiffe.springboot.web;
+package io.spiffe.springboot.web.internal;
 
 import io.spiffe.spiffeid.SpiffeId;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy.Decision;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy.Request;
-import io.spiffe.springboot.web.SpiffeRuleAuthorizationPolicy.Rule;
-import io.spiffe.springboot.web.SpiffeRuleAuthorizationPolicy.Settings;
+import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy.Rule;
+import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy.Settings;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -35,7 +35,7 @@ public class SpiffeWorkloadApiAutoConfiguration {
      * arrives or {@code spiffe.workload-api.init-timeout} elapses, socket wait included, in which case application
      * startup fails rather than running without an identity. Up to {@code spiffe.jwt.client.cache-size} JWT-SVIDs are
      * cached and renewed {@code spiffe.jwt.client.refresh-margin} before expiry,
-     * each fetch is bounded by a fixed 10-second deadline, and reconnects back off up to
+     * each fetch is bounded by {@code spiffe.jwt.client.fetch-timeout}, and reconnects back off up to
      * {@code spiffe.workload-api.max-backoff}. The source is closed when the context shuts down.
      *
      * @param properties  the SPIFFE configuration properties
@@ -60,8 +60,9 @@ public class SpiffeWorkloadApiAutoConfiguration {
         // One budget: the time spent waiting for the socket is taken from the wait for the first SVID.
         Duration remaining = api.getInitTimeout().minusNanos(System.nanoTime() - start);
         Duration initTimeout = remaining.isNegative() || remaining.isZero() ? Duration.ofMillis(1) : remaining;
+        SpiffeProperties.Jwt.Client jwt = properties.getJwt().getClient();
         return WorkloadApiIdentitySource.connect(address, new WorkloadApiIdentitySource.Options(initTimeout,
-                properties.getJwt().getClient().getRefreshMargin(), Duration.ofSeconds(10), api.getSvidHint(),
-                api.getMaxBackoff(), properties.getJwt().getClient().getCacheSize()));
+                jwt.getRefreshMargin(), jwt.getFetchTimeout(), api.getSvidHint(), api.getMaxBackoff(),
+                jwt.getCacheSize()));
     }
 }

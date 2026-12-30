@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
  * {@code true}, a {@link ResponseStatusException} with HTTP 401 Unauthorized is thrown; when it is {@code false},
  * {@code null} is resolved. A {@link String} parameter receives the string form of the SPIFFE ID.
  */
-public class SpiffePeerArgumentResolver implements HandlerMethodArgumentResolver {
+public final class SpiffePeerArgumentResolver implements HandlerMethodArgumentResolver {
 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {

@@ -27,8 +27,6 @@ public final class TestIdentitySource extends AbstractSpiffeIdentitySource {
 
     private final AtomicInteger jwtFetches = new AtomicInteger();
 
-    private volatile boolean closed;
-
     public TestIdentitySource(TestPki pki, String spiffeId, TestPki... federated) {
         super(Duration.ofSeconds(30));
         this.pki = pki;
@@ -54,10 +52,6 @@ public final class TestIdentitySource extends AbstractSpiffeIdentitySource {
         return this.jwtFetches.get();
     }
 
-    public boolean isClosed() {
-        return this.closed;
-    }
-
     @Override
     protected JwtSvid doFetchJwtSvid(String audience, String... extraAudiences) {
         this.jwtFetches.incrementAndGet();
@@ -75,11 +69,5 @@ public final class TestIdentitySource extends AbstractSpiffeIdentitySource {
     @Override
     public String sourceType() {
         return "test";
-    }
-
-    @Override
-    public void close() {
-        this.closed = true;
-        shutdownNotifier();
     }
 }

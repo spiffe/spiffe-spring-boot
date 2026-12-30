@@ -25,6 +25,9 @@ def rows(module):
     meta = json.loads((starter / module / "target/classes/META-INF/spring-configuration-metadata.json").read_text())
     for prop in sorted(meta["properties"], key=lambda p: p["name"]):
         name = prop["name"]
+        # The management.* switches in the additional metadata are listed with the Spring Boot properties below.
+        if not name.startswith("spiffe."):
+            continue
         default = DEFAULTS.get(name)
         if default is None and "defaultValue" in prop:
             value = prop["defaultValue"]

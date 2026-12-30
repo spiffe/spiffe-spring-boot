@@ -1,4 +1,4 @@
-package io.spiffe.springboot.core.jwt;
+package io.spiffe.springboot.core.jwt.internal;
 
 import io.spiffe.springboot.test.JwtMinter;
 import io.spiffe.svid.jwtsvid.JwtSvid;

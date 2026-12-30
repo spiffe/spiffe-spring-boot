@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * ID (as {@link SpiffeHttpConfigurer} sets up) or a JWT-SVID validated by the starter's decoder. They fail closed: an
  * unauthenticated caller, a user, or a name that only looks like a SPIFFE ID is refused.
  */
-public class SpiffeAuthorization {
+public final class SpiffeAuthorization {
 
     /** The name under which the bean is registered. */
     public static final String BEAN_NAME = "spiffeAuthz";

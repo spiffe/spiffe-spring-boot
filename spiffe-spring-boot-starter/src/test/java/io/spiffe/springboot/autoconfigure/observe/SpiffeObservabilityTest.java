@@ -228,10 +228,5 @@ class SpiffeObservabilityTest {
         public String sourceType() {
             return "test";
         }
-
-        @Override
-        public void close() {
-            shutdownNotifier();
-        }
     }
 }

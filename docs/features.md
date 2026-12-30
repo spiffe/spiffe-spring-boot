@@ -35,7 +35,7 @@ Everything on this page is auto-configured. Each feature only switches on when i
 | `snapshot()` | SVID, bundles and validity, read atomically |
 | `fetchJwtSvid(audience, ...)` | a JWT-SVID for the audiences, cached until it nears expiry |
 | `jwtBundles()` | the JWT signing keys used to validate inbound JWT-SVIDs |
-| `addListener(listener)` | a callback on every rotation |
+| `addListener(listener)` | a callback on every rotation; closing the returned registration removes it |
 | `sourceType()` | where the identity comes from, such as `workload-api` |
 
 ```java
@@ -280,6 +280,16 @@ The audience of each token is resolved in this order:
 
 When no audience applies, the request goes out without a token. A request that already has an `Authorization` header keeps it.
 
+To pick audiences another way, define a `SpiffeJwtAudienceResolver` bean. It gets the request URI and the request attribute, and returns the audiences, the first one primary; an empty list sends no token:
+
+```java
+@Bean
+SpiffeJwtAudienceResolver audiences() {
+    return (uri, attribute) -> uri != null && "payments.internal".equals(uri.getHost())
+            ? List.of("spiffe://example.org/payments", "spiffe://example.org/ledger") : List.of();
+}
+```
+
 ```yaml
 spiffe:
   jwt:
@@ -291,7 +301,7 @@ spiffe:
 
 A JWT-SVID is a bearer token: whoever receives it can present it to any service that accepts its audience until it expires. So with `auto-apply`, name the hosts in `spiffe.jwt.client.audiences`; startup fails if `spiffe.jwt.client.default-audience` is set too, since every client Spring Boot builds would then send a token to every host it calls, third parties included. Keep the default audience for clients you wire the interceptor into yourself, such as one with a `baseUrl` on your own services.
 
-Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.refresh-margin` before expiry, whichever comes first. At half-life the renewal runs in the background while the current token keeps being served, so calls only wait for the agent when there is no usable token. The cache keeps `spiffe.jwt.client.cache-size` audiences (256 by default) and evicts the least recently used.
+Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.refresh-margin` before expiry, whichever comes first. Each fetch from the agent is bounded by `spiffe.jwt.client.fetch-timeout` (10 seconds by default). At half-life the renewal runs in the background while the current token keeps being served, so calls only wait for the agent when there is no usable token. The cache keeps `spiffe.jwt.client.cache-size` audiences (256 by default) and evicts the least recently used.
 
 ## Validating inbound JWT-SVIDs { #jwt-svid-resource-server }
 

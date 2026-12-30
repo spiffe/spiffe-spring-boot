@@ -2,12 +2,13 @@ package io.spiffe.springboot.core;
 
 import io.spiffe.bundle.jwtbundle.JwtBundleSet;
 import io.spiffe.springboot.core.exception.SpiffeIdentityException;
-import io.spiffe.springboot.core.jwt.JwtSvidCache;
+import io.spiffe.springboot.core.jwt.internal.JwtSvidCache;
 import io.spiffe.svid.jwtsvid.JwtSvid;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +18,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -34,7 +36,8 @@ import java.util.logging.Logger;
  * prevent the other listeners from being notified. Listeners are not told about updates published before they were
  * registered.
  * <p>
- * JWT-SVIDs are cached per audience set by a {@link JwtSvidCache}.
+ * JWT-SVIDs are cached per audience set. {@link #close()} is final: it runs {@link #doClose()} once, then stops the
+ * notification and JWT renewal threads, so subclasses release their own resources in {@link #doClose()}.
  */
 public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySource {
 
@@ -43,6 +46,8 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
     private final AtomicReference<X509Snapshot> snapshot = new AtomicReference<>();
 
     private final AtomicReference<JwtBundleSet> jwtBundles = new AtomicReference<>();
+
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     private final CountDownLatch firstUpdate = new CountDownLatch(1);
 
@@ -60,10 +65,9 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
     private final JwtSvidCache jwtCache;
 
     /**
-     * Creates the shared state and a JWT-SVID cache of {@link JwtSvidCache#DEFAULT_MAX_ENTRIES} entries.
+     * Creates the shared state and a JWT-SVID cache of 256 entries.
      *
-     * @param jwtRefreshMargin how long before expiry a cached JWT-SVID is renewed (it is also renewed at half-life);
-     *                         see {@link JwtSvidCache}
+     * @param jwtRefreshMargin how long before expiry a cached JWT-SVID is renewed (it is also renewed at half-life)
      * @throws NullPointerException if {@code jwtRefreshMargin} is null
      */
     protected AbstractSpiffeIdentitySource(Duration jwtRefreshMargin) {
@@ -76,8 +80,7 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
      * The cache renews JWT-SVIDs that are past half-life ahead of time, on daemon threads named
      * {@code spiffe-jwt-svid-refresh}.
      *
-     * @param jwtRefreshMargin how long before expiry a cached JWT-SVID is renewed (it is also renewed at half-life);
-     *                         see {@link JwtSvidCache}
+     * @param jwtRefreshMargin how long before expiry a cached JWT-SVID is renewed (it is also renewed at half-life)
      * @param jwtCacheSize     the number of audience sets the cache keeps
      * @throws NullPointerException     if {@code jwtRefreshMargin} is null
      * @throws IllegalArgumentException if {@code jwtCacheSize} is less than 1
@@ -112,8 +115,12 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
     }
 
     @Override
-    public void addListener(SpiffeIdentityListener listener) {
-        this.listeners.add(listener);
+    public ListenerRegistration addListener(SpiffeIdentityListener listener) {
+        Objects.requireNonNull(listener, "listener");
+        // A wrapper per registration, so removing it never removes another registration of the same listener.
+        SpiffeIdentityListener registered = new Registered(listener);
+        this.listeners.add(registered);
+        return () -> this.listeners.remove(registered);
     }
 
     /**
@@ -137,8 +144,8 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
      * they are called. The argument is not checked for null.
      *
      * @param update the new X.509 snapshot
-     * @throws java.util.concurrent.RejectedExecutionException if {@link #shutdownNotifier()} has already been called;
-     *                                                         the snapshot is replaced nevertheless
+     * @throws java.util.concurrent.RejectedExecutionException if the source is closed; the snapshot is replaced
+     *                                                         nevertheless
      */
     protected void publishX509(X509Snapshot update) {
         this.snapshot.set(update);
@@ -153,8 +160,8 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
      * they are called. The argument is not checked for null.
      *
      * @param update the new JWT bundle set
-     * @throws java.util.concurrent.RejectedExecutionException if {@link #shutdownNotifier()} has already been called;
-     *                                                         the bundle set is replaced nevertheless
+     * @throws java.util.concurrent.RejectedExecutionException if the source is closed; the bundle set is replaced
+     *                                                         nevertheless
      */
     protected void publishJwtBundles(JwtBundleSet update) {
         this.jwtBundles.set(update);
@@ -238,14 +245,70 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
     }
 
     /**
-     * Stops the listener notification thread, interrupting a running listener and dropping pending notifications.
+     * Closes the source: runs {@link #doClose()}, then stops the listener notification and JWT renewal threads,
+     * interrupting a running listener and dropping pending notifications.
      * <p>
-     * Meant to be called from {@link #close()}. Afterwards {@link #publishX509(X509Snapshot)} and
+     * Only the first call has an effect. Afterwards {@link #publishX509(X509Snapshot)} and
      * {@link #publishJwtBundles(JwtBundleSet)} throw {@link java.util.concurrent.RejectedExecutionException}.
      */
-    protected void shutdownNotifier() {
-        this.notifier.shutdownNow();
-        this.jwtRefresher.shutdownNow();
+    @Override
+    public final void close() {
+        if (!this.closed.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            doClose();
+        } finally {
+            this.notifier.shutdownNow();
+            this.jwtRefresher.shutdownNow();
+        }
+    }
+
+    /**
+     * Releases the subclass's own resources, such as its backend connection; called once, by {@link #close()}.
+     * <p>
+     * Does nothing by default. It may run before the subclass constructor has completed, when
+     * {@link #awaitFirstUpdate(Duration, String)} times out.
+     */
+    protected void doClose() {
+    }
+
+    /**
+     * Tells whether {@link #close()} has been called.
+     *
+     * @return {@code true} once the source is closed
+     */
+    protected final boolean isClosed() {
+        return this.closed.get();
+    }
+
+    private static final class Registered implements SpiffeIdentityListener {
+
+        private final SpiffeIdentityListener delegate;
+
+        Registered(SpiffeIdentityListener delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void onX509Update(X509Snapshot snapshot) {
+            this.delegate.onX509Update(snapshot);
+        }
+
+        @Override
+        public void onJwtBundlesUpdate(JwtBundleSet bundles) {
+            this.delegate.onJwtBundlesUpdate(bundles);
+        }
+
+        @Override
+        public void onSourceError(Throwable error) {
+            this.delegate.onSourceError(error);
+        }
+
+        @Override
+        public void onJwtSvidFetch(Duration elapsed, Throwable failure) {
+            this.delegate.onJwtSvidFetch(elapsed, failure);
+        }
     }
 
     private static void safely(Runnable action) {

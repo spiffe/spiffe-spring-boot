@@ -125,11 +125,13 @@ public interface SpiffeIdentitySource extends X509Source, AutoCloseable {
     /**
      * Registers a listener that is called on every SVID or bundle rotation, from a thread that is not the transport's.
      * <p>
-     * The listener is not called for updates that happened before registration.
+     * The listener is not called for updates that happened before registration. Closing the returned registration
+     * removes the listener; closing it again does nothing.
      *
      * @param listener the listener to register
+     * @return a handle that removes the listener when closed
      */
-    void addListener(SpiffeIdentityListener listener);
+    ListenerRegistration addListener(SpiffeIdentityListener listener);
 
     /**
      * Short name of the backend, for health and info output.
@@ -140,4 +142,17 @@ public interface SpiffeIdentitySource extends X509Source, AutoCloseable {
 
     @Override
     void close();
+
+    /**
+     * Removes a listener registered with {@link #addListener(SpiffeIdentityListener)} when closed.
+     */
+    @FunctionalInterface
+    interface ListenerRegistration extends AutoCloseable {
+
+        /**
+         * Removes the listener; does nothing if it has already been removed.
+         */
+        @Override
+        void close();
+    }
 }

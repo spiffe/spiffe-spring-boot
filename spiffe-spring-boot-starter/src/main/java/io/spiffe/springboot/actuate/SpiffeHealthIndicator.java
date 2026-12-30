@@ -20,7 +20,7 @@ import java.util.Objects;
  * {@code reason} detail. When no SVID is available, {@link SpiffeIdentitySource#snapshot()} throws and
  * {@link AbstractHealthIndicator} reports DOWN with the exception as the error detail.
  */
-public class SpiffeHealthIndicator extends AbstractHealthIndicator {
+public final class SpiffeHealthIndicator extends AbstractHealthIndicator {
 
     private final SpiffeIdentitySource source;
 

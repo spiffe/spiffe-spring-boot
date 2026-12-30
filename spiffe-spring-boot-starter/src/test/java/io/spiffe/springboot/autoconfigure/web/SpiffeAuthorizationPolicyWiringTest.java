@@ -6,7 +6,7 @@ import io.spiffe.springboot.test.TestIdentitySource;
 import io.spiffe.springboot.test.TestPki;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
 import io.spiffe.springboot.web.SpiffePeerWebFilter;
-import io.spiffe.springboot.web.SpiffeRuleAuthorizationPolicy;
+import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

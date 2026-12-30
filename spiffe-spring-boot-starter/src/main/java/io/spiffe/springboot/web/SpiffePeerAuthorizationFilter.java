@@ -1,7 +1,6 @@
 package io.spiffe.springboot.web;
 
 import io.spiffe.spiffeid.SpiffeId;
-import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,72 +32,57 @@ import java.util.concurrent.atomic.AtomicReference;
  * exactly one valid {@code spiffe://} URI SAN), the response is an HTTP 401 Unauthorized error;</li>
  * <li>if the policy refuses a caller that has a SPIFFE ID, the response is an HTTP 403 Forbidden error.</li>
  * </ul>
- * In audit-only mode nothing is refused: a request that would get a 401 or a 403 is logged at WARN with its method,
- * path and reason, at most once a minute per caller, then proceeds. {@link SpiffePeerDenialListener}s hear of every
- * refusal, enforced or audited.
+ * In {@link SpiffeAuthorizationMode#AUDIT audit} mode nothing is refused: a request that would get a 401 or a 403 is
+ * logged at WARN with its method, path and reason, at most once a minute per caller, then proceeds.
+ * {@link SpiffePeerDenialListener}s hear of every refusal, enforced or audited.
  */
-public class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
+public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
 
     private static final String CERTIFICATE_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
     private final SpiffeAuthorizationPolicy policy;
 
-    private final List<String> excludePaths;
+    private final SpiffeAuditLog audit = new SpiffeAuditLog();
 
-    private final SpiffeAuditLog audit;
+    private volatile List<String> excludePaths = List.of();
+
+    private volatile SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
 
     private final AtomicReference<List<SpiffePeerDenialListener>> denialListeners = new AtomicReference<>(List.of());
 
     /**
-     * Creates a filter that enforces the given allow-list outside the given exclude paths.
+     * Creates a filter that enforces the given policy on every request, with no excluded path.
+     * <p>
+     * Use {@link SpiffeAuthorizationPolicy#allowing(io.spiffe.springboot.core.tls.SpiffeIdMatcher)} for a single
+     * allow-list, {@link #setExcludePaths(List)} to skip some paths and {@link #setMode(SpiffeAuthorizationMode)} to
+     * only audit refusals.
      *
-     * @param allowed      the SPIFFE IDs allowed to call; {@link SpiffeIdMatcher#any()} records the peer without
-     *                     enforcing anything
-     * @param excludePaths Ant-style path patterns, relative to the context path, that skip enforcement
-     * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
+     * @param policy decides on every request that is not excluded
+     * @throws NullPointerException if {@code policy} is null
      */
-    public SpiffePeerAuthorizationFilter(SpiffeIdMatcher allowed, List<String> excludePaths) {
-        this(SpiffeAuthorizationPolicy.allowing(allowed), excludePaths);
-    }
-
-    /**
-     * Creates a filter that enforces the given allow-list, or only audits it, outside the given exclude paths.
-     *
-     * @param allowed      the SPIFFE IDs allowed to call; {@link SpiffeIdMatcher#any()} records the peer without
-     *                     enforcing anything
-     * @param excludePaths Ant-style path patterns, relative to the context path, that skip enforcement
-     * @param auditOnly    {@code true} to let through each request the allow-list would refuse, and log it at WARN at most
-     *                     once a minute per caller
-     * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
-     */
-    public SpiffePeerAuthorizationFilter(SpiffeIdMatcher allowed, List<String> excludePaths, boolean auditOnly) {
-        this(SpiffeAuthorizationPolicy.allowing(allowed), excludePaths, auditOnly);
-    }
-
-    /**
-     * Creates a filter that enforces the given policy outside the given exclude paths.
-     *
-     * @param policy       decides on every request that is not excluded
-     * @param excludePaths Ant-style path patterns, relative to the context path, that skip enforcement
-     * @throws NullPointerException if an argument or an element of {@code excludePaths} is {@code null}
-     */
-    public SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy policy, List<String> excludePaths) {
-        this(policy, excludePaths, false);
-    }
-
-    /**
-     * Creates a filter that enforces the given policy, or only audits it, outside the given exclude paths.
-     *
-     * @param policy       decides on every request that is not excluded
-     * @param excludePaths Ant-style path patterns, relative to the context path, that skip enforcement
-     * @param auditOnly    {@code true} to let through each request the policy refuses, and log it at WARN at most once a
-     *                     minute per caller
-     * @throws NullPointerException if an argument or an element of {@code excludePaths} is {@code null}
-     */
-    public SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy policy, List<String> excludePaths, boolean auditOnly) {
+    public SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy policy) {
         this.policy = Objects.requireNonNull(policy, "policy");
+    }
+
+    /**
+     * Sets the paths that skip enforcement; none by default.
+     *
+     * @param excludePaths Ant-style path patterns, relative to the context path, that skip enforcement
+     * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
+     */
+    public void setExcludePaths(List<String> excludePaths) {
         this.excludePaths = List.copyOf(excludePaths);
-        this.audit = auditOnly ? new SpiffeAuditLog() : null;
+    }
+
+    /**
+     * Sets what the filter does with a request the policy refuses; {@link SpiffeAuthorizationMode#ENFORCE} by default.
+     *
+     * @param mode {@link SpiffeAuthorizationMode#ENFORCE} to refuse the request, {@link SpiffeAuthorizationMode#AUDIT}
+     *             to let it through and log it at WARN at most once a minute per caller
+     * @throws NullPointerException if {@code mode} is null
+     */
+    public void setMode(SpiffeAuthorizationMode mode) {
+        this.mode = Objects.requireNonNull(mode, "mode");
     }
 
     /**
@@ -130,9 +114,10 @@ public class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
         }
         int status = peer.isEmpty() ? HttpServletResponse.SC_UNAUTHORIZED : HttpServletResponse.SC_FORBIDDEN;
         String reason = SpiffePeers.reason(decision);
+        boolean enforced = this.mode == SpiffeAuthorizationMode.ENFORCE;
         SpiffePeers.denied(this.denialListeners.get(), status, peer.orElse(null), request.getMethod(),
-                request.getRequestURI(), this.audit == null, reason);
-        if (this.audit != null) {
+                request.getRequestURI(), enforced, reason);
+        if (!enforced) {
             this.audit.refused(request.getMethod(), request.getRequestURI(), peer, status, reason);
             chain.doFilter(request, response);
             return;

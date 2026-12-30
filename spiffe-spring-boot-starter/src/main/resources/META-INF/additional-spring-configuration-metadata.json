@@ -1,0 +1,45 @@
+{
+  "properties": [
+    {
+      "name": "management.health.spiffe.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether to enable the spiffe health indicator; defaults to management.health.defaults.enabled.",
+      "defaultValue": true
+    },
+    {
+      "name": "management.info.spiffe.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether to enable the spiffe info contributor; defaults to management.info.defaults.enabled.",
+      "defaultValue": true
+    },
+    {
+      "name": "spiffe.workload-api.known-sockets",
+      "defaultValue": [
+        "/tmp/spire-agent/public/api.sock",
+        "/run/spire/sockets/agent.sock",
+        "/run/spire/agent-sockets/api.sock",
+        "/spiffe-workload-api/spire-agent.sock"
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "name": "server.ssl.bundle",
+      "values": [
+        {
+          "value": "spiffe",
+          "description": "The workload's X.509-SVID, rotated with no restart, from the SPIFFE Workload API."
+        }
+      ]
+    },
+    {
+      "name": "spring.http.clients.ssl.bundle",
+      "values": [
+        {
+          "value": "spiffe",
+          "description": "The workload's X.509-SVID for every HTTP client Spring Boot builds (mutual TLS)."
+        }
+      ]
+    }
+  ]
+}

@@ -26,7 +26,15 @@ class SpiffePeerAuthorizationFilterTest {
     private final TestPki pki = TestPki.forTrustDomain("example.org");
 
     private MockHttpServletResponse run(SpiffeIdMatcher allowed, String path, X509Certificate[] chain) throws Exception {
-        return run(new SpiffePeerAuthorizationFilter(allowed, List.of("/actuator/**")), path, chain);
+        return run(filter(SpiffeAuthorizationPolicy.allowing(allowed), SpiffeAuthorizationMode.ENFORCE), path, chain);
+    }
+
+    private static SpiffePeerAuthorizationFilter filter(SpiffeAuthorizationPolicy policy,
+            SpiffeAuthorizationMode mode) {
+        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy);
+        filter.setExcludePaths(List.of("/actuator/**"));
+        filter.setMode(mode);
+        return filter;
     }
 
     private MockHttpServletResponse run(SpiffePeerAuthorizationFilter filter, String path, X509Certificate[] chain)
@@ -79,8 +87,9 @@ class SpiffePeerAuthorizationFilterTest {
     @Test
     @DisplayName("audit mode lets through what the allow-list would refuse, and logs each such request")
     void audit(CapturedOutput output) throws Exception {
-        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(
-                SpiffeIdMatcher.of("spiffe://example.org/a"), List.of("/actuator/**"), true);
+        SpiffePeerAuthorizationFilter filter = filter(
+                SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.of("spiffe://example.org/a")),
+                SpiffeAuthorizationMode.AUDIT);
 
         assertThat(run(filter, "/orders", this.pki.issue("spiffe://example.org/b").chain()).getStatus()).isEqualTo(200);
         assertThat(output).contains("SPIFFE audit: GET /orders would be refused (403")
@@ -93,8 +102,9 @@ class SpiffePeerAuthorizationFilterTest {
     @Test
     @DisplayName("audit mode logs nothing for an allowed caller or an excluded path")
     void auditIsQuietWhenAllowed(CapturedOutput output) throws Exception {
-        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(
-                SpiffeIdMatcher.of("spiffe://example.org/a"), List.of("/actuator/**"), true);
+        SpiffePeerAuthorizationFilter filter = filter(
+                SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.of("spiffe://example.org/a")),
+                SpiffeAuthorizationMode.AUDIT);
 
         assertThat(run(filter, "/orders", this.pki.issue("spiffe://example.org/a").chain()).getStatus()).isEqualTo(200);
         assertThat(run(filter, "/actuator/health", null).getStatus()).isEqualTo(200);
@@ -121,8 +131,7 @@ class SpiffePeerAuthorizationFilterTest {
             request.setAttribute("jakarta.servlet.request.X509Certificate", chain);
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
-        new SpiffePeerAuthorizationFilter(policy, List.of("/actuator/**")).doFilter(request, response,
-                new MockFilterChain());
+        filter(policy, SpiffeAuthorizationMode.ENFORCE).doFilter(request, response, new MockFilterChain());
         return response;
     }
 

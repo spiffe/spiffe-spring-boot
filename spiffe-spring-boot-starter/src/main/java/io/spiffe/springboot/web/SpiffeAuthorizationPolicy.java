@@ -9,9 +9,9 @@ import java.util.Objects;
  * Decides whether an mTLS caller may make a request. The peer authorization filters ask it for every request that is
  * not on an excluded path.
  * <p>
- * The starter's policy is built from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}; see
- * {@link SpiffeRuleAuthorizationPolicy}. An application replaces it by defining a bean of this type, for example to
- * ask a policy engine or to read rules from a database:
+ * The starter's policy is built from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}.
+ * An application replaces it by defining a bean of this type, for example to ask a policy engine or to read rules
+ * from a database:
  *
  * <pre>{@code
  * @Bean

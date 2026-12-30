@@ -14,7 +14,7 @@ import java.security.cert.X509Certificate;
  * {@link BadCredentialsException}. This extractor does not verify the certificate chain: that is left to the TLS
  * layer.
  */
-public class SpiffeIdX509PrincipalExtractor implements X509PrincipalExtractor {
+public final class SpiffeIdX509PrincipalExtractor implements X509PrincipalExtractor {
 
     @Override
     public Object extractPrincipal(X509Certificate cert) {

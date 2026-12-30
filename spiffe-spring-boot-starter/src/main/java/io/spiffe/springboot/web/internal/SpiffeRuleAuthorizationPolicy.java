@@ -1,6 +1,7 @@
-package io.spiffe.springboot.web;
+package io.spiffe.springboot.web.internal;
 
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
+import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.http.server.PathContainer;

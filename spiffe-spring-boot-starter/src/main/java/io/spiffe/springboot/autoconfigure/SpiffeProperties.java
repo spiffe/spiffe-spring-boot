@@ -1,6 +1,7 @@
 package io.spiffe.springboot.autoconfigure;
 
 import io.spiffe.springboot.core.workloadapi.WorkloadApiAddress;
+import io.spiffe.springboot.web.SpiffeAuthorizationMode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -407,21 +408,11 @@ public class SpiffeProperties {
          */
         public static class Server {
 
-            /** What the peer authorization filter does with a caller the allow-list rejects. */
-            public enum Mode {
-
-                /** Refuse the request: 401 without an X.509-SVID, 403 for a SPIFFE ID that is not allowed. */
-                ENFORCE,
-
-                /** Log the request that would be refused, and let it through. */
-                AUDIT
-            }
-
             /** Client SPIFFE IDs allowed to call this application; empty means no HTTP check unless rules are set. */
             private List<String> allowedIds = new ArrayList<>();
 
             /** What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. */
-            private Mode mode = Mode.ENFORCE;
+            private SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
 
             /** Path patterns that skip enforcement, such as probes served on the main port; defaults to the Actuator base path and the error page (server.error.path). */
             private List<String> excludePaths;
@@ -543,20 +534,21 @@ public class SpiffeProperties {
 
             /**
              * Returns what the filter does with a caller the allow-list rejects ({@code spiffe.mtls.server.mode});
-             * defaults to {@link Mode#ENFORCE}.
+             * defaults to {@link SpiffeAuthorizationMode#ENFORCE}.
              *
              * @return the enforcement mode
              */
-            public Mode getMode() {
+            public SpiffeAuthorizationMode getMode() {
                 return this.mode;
             }
 
             /**
              * Sets what the filter does with a caller the allow-list rejects ({@code spiffe.mtls.server.mode}).
              *
-             * @param mode {@link Mode#ENFORCE} to refuse the request, {@link Mode#AUDIT} to log it and let it through
+             * @param mode {@link SpiffeAuthorizationMode#ENFORCE} to refuse the request,
+             *             {@link SpiffeAuthorizationMode#AUDIT} to log it and let it through
              */
-            public void setMode(Mode mode) {
+            public void setMode(SpiffeAuthorizationMode mode) {
                 this.mode = mode;
             }
 
@@ -636,6 +628,9 @@ public class SpiffeProperties {
 
             /** How many audience sets keep a cached JWT-SVID; the least recently used one is evicted beyond that. */
             private int cacheSize = 256;
+
+            /** Deadline of each JWT-SVID fetch from the Workload API. */
+            private Duration fetchTimeout = Duration.ofSeconds(10);
 
             /**
              * Returns the audience used when neither the request nor the host map names one
@@ -737,6 +732,26 @@ public class SpiffeProperties {
              */
             public void setCacheSize(int cacheSize) {
                 this.cacheSize = cacheSize;
+            }
+
+            /**
+             * Returns the deadline of each JWT-SVID fetch from the Workload API
+             * ({@code spiffe.jwt.client.fetch-timeout}); defaults to 10 seconds.
+             *
+             * @return the JWT-SVID fetch timeout
+             */
+            public Duration getFetchTimeout() {
+                return this.fetchTimeout;
+            }
+
+            /**
+             * Sets the deadline of each JWT-SVID fetch from the Workload API
+             * ({@code spiffe.jwt.client.fetch-timeout}).
+             *
+             * @param fetchTimeout the JWT-SVID fetch timeout
+             */
+            public void setFetchTimeout(Duration fetchTimeout) {
+                this.fetchTimeout = fetchTimeout;
             }
         }
 

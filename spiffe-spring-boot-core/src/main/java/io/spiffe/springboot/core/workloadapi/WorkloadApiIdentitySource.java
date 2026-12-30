@@ -6,7 +6,7 @@ import io.spiffe.spiffeid.SpiffeId;
 import io.spiffe.springboot.core.AbstractSpiffeIdentitySource;
 import io.spiffe.springboot.core.X509Snapshot;
 import io.spiffe.springboot.core.exception.SpiffeIdentityException;
-import io.spiffe.springboot.core.jwt.JwtSvidCache;
+import io.spiffe.springboot.core.jwt.internal.JwtSvidCache;
 import io.spiffe.svid.jwtsvid.JwtSvid;
 import io.spiffe.svid.x509svid.X509Svid;
 import io.spiffe.workloadapi.DefaultWorkloadApiClient;
@@ -64,7 +64,7 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
             Duration maxBackoff, int jwtCacheSize) {
 
         /**
-         * Creates options with a JWT-SVID cache of {@link JwtSvidCache#DEFAULT_MAX_ENTRIES} entries.
+         * Creates options with a JWT-SVID cache of 256 entries.
          *
          * @param initTimeout      how long construction waits for the first X.509 SVID
          * @param jwtRefreshMargin renew a cached JWT-SVID when it is this close to expiry
@@ -75,12 +75,13 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
          */
         public Options(Duration initTimeout, Duration jwtRefreshMargin, Duration jwtFetchTimeout, String svidHint,
                 Duration maxBackoff) {
-            this(initTimeout, jwtRefreshMargin, jwtFetchTimeout, svidHint, maxBackoff, JwtSvidCache.DEFAULT_MAX_ENTRIES);
+            this(initTimeout, jwtRefreshMargin, jwtFetchTimeout, svidHint, maxBackoff,
+                    JwtSvidCache.DEFAULT_MAX_ENTRIES);
         }
 
         /**
          * Returns the default options: 30 s init timeout, 1 min JWT refresh margin, 10 s JWT fetch timeout, no SVID
-         * hint, 30 s maximum backoff, and a JWT-SVID cache of {@link JwtSvidCache#DEFAULT_MAX_ENTRIES} entries.
+         * hint, 30 s maximum backoff, and a JWT-SVID cache of 256 entries.
          *
          * @return the default options
          */
@@ -101,8 +102,6 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
         t.setDaemon(true);
         return t;
     });
-
-    private volatile boolean closed;
 
     /**
      * Connects to the given address and blocks until the first SVID arrives or initTimeout elapses.
@@ -220,7 +219,7 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
 
             @Override
             public void onError(Throwable error) {
-                if (!WorkloadApiIdentitySource.this.closed) {
+                if (!isClosed()) {
                     log.log(Level.WARNING, () -> "Workload API " + what + " watch: " + rootMessage(error));
                     publishError(error);
                 }
@@ -229,12 +228,7 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
     }
 
     @Override
-    public void close() {
-        if (this.closed) {
-            return;
-        }
-        this.closed = true;
-        shutdownNotifier();
+    protected void doClose() {
         closeQuietly(this.client);
         this.deadlines.shutdownNow();
     }

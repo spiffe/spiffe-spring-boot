@@ -21,7 +21,7 @@ import java.time.Instant;
  * }
  * }</pre>
  */
-public class SpiffeSvidRotatedEvent extends ApplicationEvent {
+public final class SpiffeSvidRotatedEvent extends ApplicationEvent {
 
     private final transient X509Snapshot snapshot;
 
