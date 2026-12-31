@@ -16,5 +16,6 @@ SPIFFE ID, and JWT-SVIDs, backed by SPIRE or any SPIFFE Workload API. These page
 - [Modules](modules.md): the starter and the Spring-free core.
 - [Configuration properties](properties.md): the full reference.
 - [Testing](testing.md): the tests and how to run them.
+- [Security model](security-model.md): what the starter guarantees, and what it does not cover.
 - [FAQ](faq.md): caveats and troubleshooting.
 - [Community](community.md): contributing and getting help.

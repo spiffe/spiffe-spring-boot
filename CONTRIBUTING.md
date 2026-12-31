@@ -51,6 +51,8 @@ The code follows [java-spiffe](https://github.com/spiffe/java-spiffe):
   `fix(jwt): ...`, `feat(web): ...`, `docs: ...`, `test: ...`, `chore(deps): ...`.
 - Keep pull requests small and focused, fill in the template (what, why, how tested), and add an entry to the
   `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
+- A change to TLS, authorization, JWT-SVIDs or the Workload API connection names the guarantees of the
+  [security model](docs/security-model.md) it touches, adds tests that try to break them, and keeps that page current.
 - CI must pass and a maintainer must approve the change.
 
 ## Releasing
