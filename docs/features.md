@@ -301,11 +301,11 @@ spiffe:
 
 A JWT-SVID is a bearer token: whoever receives it can present it to any service that accepts its audience until it expires. So with `auto-apply`, name the hosts in `spiffe.jwt.client.audiences`; startup fails if `spiffe.jwt.client.default-audience` is set too, since every client Spring Boot builds would then send a token to every host it calls, third parties included. Keep the default audience for clients you wire the interceptor into yourself, such as one with a `baseUrl` on your own services.
 
-Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.refresh-margin` before expiry, whichever comes first. Each fetch from the agent is bounded by `spiffe.jwt.client.fetch-timeout` (10 seconds by default). At half-life the renewal runs in the background while the current token keeps being served, so calls only wait for the agent when there is no usable token. The cache keeps `spiffe.jwt.client.cache-size` audiences (256 by default) and evicts the least recently used.
+Tokens are cached per audience and renewed at half-life, or `spiffe.jwt.client.refresh-margin` before expiry, whichever comes first. Each fetch from the agent is bounded by `spiffe.jwt.client.fetch-timeout` (10 seconds by default). At half-life the renewal runs in the background while the current token keeps being served, so calls only wait for the agent when there is no usable token. While the agent cannot be reached, a failed background renewal is tried again after one second, then after twice as long each time up to thirty seconds, and only the first failure is logged as a warning (the repeats at `FINE`). The cache keeps `spiffe.jwt.client.cache-size` audiences (256 by default) and evicts the least recently used.
 
 ## Validating inbound JWT-SVIDs { #jwt-svid-resource-server }
 
-Name the audiences you accept, and Spring Security's resource server validates bearer JWT-SVIDs against the agent's JWT bundles:
+Name the audiences you accept, and Spring Security's resource server validates bearer JWT-SVIDs against the agent's JWT bundles. A token is accepted when its `aud` claim contains at least one of them, as Spring Security's own audience validation does:
 
 ```yaml
 spiffe:
@@ -334,7 +334,9 @@ String payments(@AuthenticationPrincipal Jwt jwt) {
 }
 ```
 
-Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation off the event loop.
+Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation on the event loop, where it never blocks: it only reads the JWT bundles the starter already holds.
+
+Clients reuse a JWT-SVID for half its lifetime, so the decoder verifies each token once: it keeps up to 1024 validated tokens and serves a repeated one until it expires, without checking its signature again. All of them are discarded as soon as the agent sends new JWT bundles, and refused tokens are never kept.
 
 ### Alongside an identity provider { #jwt-coexistence }
 

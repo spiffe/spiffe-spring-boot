@@ -762,7 +762,7 @@ public class SpiffeProperties {
          */
         public static class ResourceServer {
 
-            /** Audiences this application accepts; setting any activates the SPIFFE JwtDecoder. */
+            /** Audiences this application accepts, any one per token; setting any activates the SPIFFE JwtDecoder. */
             private List<String> audiences = new ArrayList<>();
 
             /** Caller SPIFFE IDs accepted; empty means the workload's own trust domain only, * any trusted ID. */

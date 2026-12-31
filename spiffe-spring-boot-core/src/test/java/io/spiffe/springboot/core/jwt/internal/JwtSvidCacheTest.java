@@ -21,6 +21,10 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -113,7 +117,7 @@ class JwtSvidCacheTest {
     }
 
     @Test
-    @DisplayName("a failed background renewal keeps the current token and is tried again on the next call")
+    @DisplayName("a failed background renewal keeps the current token and is tried again after a backoff")
     void failedRenewal() {
         List<Runnable> scheduled = new ArrayList<>();
         AtomicBoolean down = new AtomicBoolean();
@@ -130,7 +134,137 @@ class JwtSvidCacheTest {
         assertThat(cache.get("bob")).isSameAs(first);
         scheduled.remove(0).run();
         assertThat(cache.get("bob")).isSameAs(first);
+        assertThat(scheduled).isEmpty();
+        this.clock.advance(Duration.ofSeconds(1));
+        assertThat(cache.get("bob")).isSameAs(first);
         assertThat(scheduled).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("background renewals back off from 1s doubling to 30s, log one warning, and reset on success")
+    void renewalBackoff() {
+        List<Runnable> scheduled = new ArrayList<>();
+        AtomicBoolean down = new AtomicBoolean();
+        JwtSvidCache cache = new JwtSvidCache((audience, extra) -> {
+            if (down.get()) {
+                throw new IllegalStateException("agent down");
+            }
+            return fetch(audience, extra);
+        }, Duration.ofMinutes(1), this.clock, 16, scheduled::add);
+        List<LogRecord> logged = new ArrayList<>();
+        Logger logger = Logger.getLogger(JwtSvidCache.class.getName());
+        Level previousLevel = logger.getLevel();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logged.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        handler.setLevel(Level.ALL);
+        logger.setLevel(Level.FINE);
+        logger.setUseParentHandlers(false);
+        logger.addHandler(handler);
+        try {
+            cache.get("bob");
+            this.clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+            down.set(true);
+
+            List<Long> waits = new ArrayList<>();
+            for (int i = 0; i < 7; i++) {
+                cache.get("bob");
+                assertThat(scheduled).hasSize(1);
+                scheduled.remove(0).run();
+                waits.add(secondsUntilNextRenewal(cache, scheduled));
+            }
+            assertThat(waits).containsExactly(1L, 2L, 4L, 8L, 16L, 30L, 30L);
+            assertThat(logged).extracting(LogRecord::getLevel).containsExactly(Level.WARNING, Level.FINE, Level.FINE,
+                    Level.FINE, Level.FINE, Level.FINE, Level.FINE);
+
+            down.set(false);
+            cache.get("bob");
+            scheduled.remove(0).run();
+            this.clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+            down.set(true);
+            cache.get("bob");
+            scheduled.remove(0).run();
+            assertThat(secondsUntilNextRenewal(cache, scheduled)).isEqualTo(1L);
+            assertThat(logged.get(logged.size() - 1).getLevel()).isEqualTo(Level.WARNING);
+        } finally {
+            logger.removeHandler(handler);
+            logger.setUseParentHandlers(true);
+            logger.setLevel(previousLevel);
+        }
+    }
+
+    @Test
+    @DisplayName("an agent outage over 10,000 calls makes a handful of renewal attempts and logs one warning")
+    void renewalOutage() {
+        AtomicBoolean down = new AtomicBoolean();
+        AtomicInteger attempts = new AtomicInteger();
+        JwtSvidCache cache = new JwtSvidCache((audience, extra) -> {
+            attempts.incrementAndGet();
+            if (down.get()) {
+                throw new IllegalStateException("agent down");
+            }
+            return fetch(audience, extra);
+        }, Duration.ofMinutes(1), this.clock, 16, Runnable::run);
+        AtomicInteger warnings = new AtomicInteger();
+        Logger logger = Logger.getLogger(JwtSvidCache.class.getName());
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.incrementAndGet();
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.setUseParentHandlers(false);
+        logger.addHandler(handler);
+        try {
+            JwtSvid first = cache.get("bob");
+            // Past half-life, before the refresh margin: every call wants a background renewal for two minutes.
+            this.clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+            attempts.set(0);
+            down.set(true);
+            for (int i = 0; i < 10_000; i++) {
+                assertThat(cache.get("bob")).isSameAs(first);
+                this.clock.advance(Duration.ofMillis(12));
+            }
+            // Attempts at 0, 1, 3, 7, 15, 31, 61, 91 seconds; without backoff there would be one per call.
+            assertThat(attempts).hasValue(8);
+            assertThat(warnings).hasValue(1);
+        } finally {
+            logger.removeHandler(handler);
+            logger.setUseParentHandlers(true);
+        }
+    }
+
+    /** Advances the clock a second at a time until the cache schedules a renewal again. */
+    private long secondsUntilNextRenewal(JwtSvidCache cache, List<Runnable> scheduled) {
+        for (long seconds = 1; seconds <= 60; seconds++) {
+            this.clock.advance(Duration.ofSeconds(1));
+            cache.get("bob");
+            if (!scheduled.isEmpty()) {
+                return seconds;
+            }
+        }
+        throw new AssertionError("no renewal scheduled within a minute");
     }
 
     @Test

@@ -31,7 +31,7 @@ import java.util.Set;
  * {@code spiffe.enabled} is not {@code false}, and {@code spiffe.jwt.resource-server.audiences} has at least one
  * entry. Runs before Spring Boot's OAuth2 resource server auto-configurations. In a servlet application it registers a
  * {@link SpiffeJwtDecoder}; in a reactive one, a {@link SpiffeReactiveJwtDecoder} that runs the same validation on
- * the bounded-elastic scheduler.
+ * the subscribing thread, since it never blocks.
  * <p>
  * That plain decoder is for applications whose only bearer tokens are JWT-SVIDs. It is not registered when the
  * application defines its own decoder of that kind, or when Spring Boot is configured to build one for an identity
