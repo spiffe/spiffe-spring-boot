@@ -100,7 +100,7 @@ Prefer mTLS whenever the TLS connection reaches your service directly: the ident
 
 ### What does an empty `allowed-ids` mean? { #empty-allow-list }
 
-It depends on the property, and it is never an accidental "any ID": an empty `spiffe.ssl.allowed-ids` or `spiffe.jwt.resource-server.allowed-ids` accepts the workload's own trust domain only, and an empty `spiffe.mtls.server.allowed-ids` turns the HTTP check off unless rules are set. Write `*` to accept any ID from a trusted bundle. The [table in the features page](features.md#id-patterns) puts the three side by side.
+It depends on the property, and it is never an accidental "any ID": an empty `spiffe.ssl.allowed-ids` or `spiffe.jwt.resource-server.allowed-ids` accepts the workload's own trust domain only, and an empty `spiffe.mtls.server.allowed-ids` turns the HTTP check off unless rules are set, in which case `spiffe.mtls.server.unmatched-requests` decides. Write `*` to accept any ID from a trusted bundle; a caller without an SVID is still refused. The [table in the features page](features.md#id-patterns) puts the three side by side.
 
 ### My Kubernetes probes get 401 or 403. { #exclude-health }
 

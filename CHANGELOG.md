@@ -11,8 +11,8 @@ to 4.2 and Java 17 or later, built on java-spiffe 0.10.1.
 - **mTLS** through a `spiffe` SSL bundle for Tomcat, Jetty and Reactor Netty servers and for `RestClient`,
   `RestTemplate` and `WebClient`; peers are verified by SPIFFE ID, also on resumed TLS sessions
   (except by the Reactor Netty client; see the README's known limitations).
-- **Authorization by SPIFFE ID**: allow-lists, rules per path, an audit mode, `@SpiffePeer`, and Spring Security
-  integration for servlet and WebFlux applications.
+- **Authorization by SPIFFE ID**: allow-lists, rules per path with an explicit choice for unmatched requests, an audit
+  mode, `@SpiffePeer`, and Spring Security integration for servlet and WebFlux applications.
 - **JWT-SVIDs**: a Spring Security `JwtDecoder` that validates them against the live JWT bundles, and a `RestClient`
   interceptor and a `WebClient` filter that attach cached ones to outgoing calls.
 - **Operations**: a `spiffe` health indicator and info contributor, Micrometer meters, and Spring AOT support.

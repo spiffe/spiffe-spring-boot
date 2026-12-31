@@ -98,7 +98,7 @@ spiffe:
 
 - No client certificate: `401 Unauthorized`.
 - A SPIFFE ID that is not allowed: `403 Forbidden`.
-- An empty list enforces nothing; the filter still records the caller for [`@SpiffePeer`](#spiffe-peer).
+- An empty list enforces nothing unless [rules](#authorization-rules) are set; the filter still records the caller for [`@SpiffePeer`](#spiffe-peer).
 
 ### Trying an allow-list before enforcing it { #audit-mode }
 
@@ -122,7 +122,7 @@ Every `allowed-ids` property in the starter accepts four forms:
 | `spiffe://example.org/ns/a/sa/b` | exactly that workload |
 | `spiffe://example.org/ns/a/*` | any ID under that path |
 | `spiffe://example.org` | any ID in the trust domain |
-| `*` | any ID from a trusted bundle, federated trust domains included |
+| `*` | any ID from a trusted bundle, federated trust domains included; the caller still has to present an SVID |
 
 An empty list never means "any ID" by accident; what it means depends on the property:
 
@@ -131,7 +131,7 @@ An empty list never means "any ID" by accident; what it means depends on the pro
 |-----------------------------|-------------------------------------------|
 | `spiffe.ssl.allowed-ids`, `spiffe.ssl.bundles.<name>.allowed-ids` | the workload's own trust domain only |
 | `spiffe.jwt.resource-server.allowed-ids` | the workload's own trust domain only |
-| `spiffe.mtls.server.allowed-ids` | no HTTP check, unless `spiffe.mtls.server.rules` are set |
+| `spiffe.mtls.server.allowed-ids` | no HTTP check without `spiffe.mtls.server.rules`; with rules, [`unmatched-requests`](#authorization-rules) decides |
 
 Write `*` to accept federated trust domains too, as java-spiffe makes accepting any ID an explicit choice. A rule in `spiffe.mtls.server.rules`, `SpiffeAuthorizationManagers.hasSpiffeId()` and `@spiffe.hasId()` need at least one pattern.
 
@@ -154,7 +154,8 @@ spiffe:
       allowed-ids: spiffe://example.org/ns/shop/*    # everything else
 ```
 
-- Rules are tried in order, and the first whose paths match decides. `allowed-ids` covers what no rule matches; when it is empty, those requests are not checked.
+- Rules are tried in order, and the first whose paths match decides. `allowed-ids` covers what no rule matches.
+- With rules and no `allowed-ids`, set `spiffe.mtls.server.unmatched-requests`: `deny` refuses what no rule matches, `allow` lets it through unchecked, even without an SVID. Startup fails if you set neither, or both.
 - `methods` is optional. Above, only the batch job may write orders, and the whole `shop` namespace may read them. `GET` covers `HEAD` too, since Spring MVC and WebFlux answer `HEAD` with the `GET` handler.
 - A rule needs at least one path and at least one ID. Startup fails otherwise.
 - `exclude-paths` comes first: an excluded path is never checked.
@@ -178,11 +179,11 @@ SpiffeAuthorizationPolicy policy(Entitlements entitlements) {
 
 ### Changing the lists while the application runs { #refreshing-lists }
 
-`spiffe.mtls.server.allowed-ids`, `spiffe.mtls.server.rules`, `spiffe.ssl.allowed-ids` and `spiffe.ssl.bundles.<name>.allowed-ids` are read from the bound configuration properties on every request and every handshake. When something binds those properties again, the new lists apply at once, with no restart. Spring Cloud's configuration refresh does that for every `@ConfigurationProperties` bean; the starter does not depend on it.
+`spiffe.mtls.server.allowed-ids`, `spiffe.mtls.server.rules`, `spiffe.mtls.server.unmatched-requests`, `spiffe.ssl.allowed-ids` and `spiffe.ssl.bundles.<name>.allowed-ids` are read from the bound configuration properties on every request and every handshake. When something binds those properties again, the new lists apply at once, with no restart. Spring Cloud's configuration refresh does that for every `@ConfigurationProperties` bean; the starter does not depend on it.
 
 If a new list is invalid, the last valid one stays in force and a warning is logged. A mistake in a refresh neither opens the application nor closes it.
 
-An empty list accepts more than a list with entries (any SPIFFE ID for the mTLS lists, the workload's trust domain for the SSL bundles), so a refresh that would empty a list that was not empty, or remove every rule and list, is ignored the same way, with a warning: only a restart opens an application. A list is bound from one property source, so a refresh must carry a whole rule, not one of its fields.
+A refresh is ignored the same way if it would empty the list of an SSL bundle, stop checking the requests that no rule matches, or leave no rule and no list: only a restart can do that. With `unmatched-requests: allow`, a refresh that removes one rule of several does open its paths. A list is bound from one property source, so a refresh must carry a whole rule, not one of its fields.
 
 Bundles are registered at startup: adding or removing an entry of `spiffe.ssl.bundles` needs a restart.
 

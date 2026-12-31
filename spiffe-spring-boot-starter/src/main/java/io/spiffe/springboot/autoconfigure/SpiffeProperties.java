@@ -2,6 +2,7 @@ package io.spiffe.springboot.autoconfigure;
 
 import io.spiffe.springboot.core.workloadapi.WorkloadApiAddress;
 import io.spiffe.springboot.web.SpiffeAuthorizationMode;
+import io.spiffe.springboot.web.SpiffeUnmatchedRequests;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -408,7 +409,10 @@ public class SpiffeProperties {
          */
         public static class Server {
 
-            /** Client SPIFFE IDs allowed to call this application; empty means no HTTP check unless rules are set. */
+            /**
+             * Client SPIFFE IDs allowed to call this application, * for any authenticated one; empty means no HTTP
+             * check unless rules are set.
+             */
             private List<String> allowedIds = new ArrayList<>();
 
             /** What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. */
@@ -422,6 +426,31 @@ public class SpiffeProperties {
              * may make it.
              */
             private List<Rule> rules = new ArrayList<>();
+
+            /**
+             * What happens to a request that no rule matches: deny refuses it, allow lets it through unchecked.
+             * Required when rules are set without allowed-ids.
+             */
+            private SpiffeUnmatchedRequests unmatchedRequests;
+
+            /**
+             * Returns what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
+             *
+             * @return the choice, or {@code null} when it is not set
+             */
+            public SpiffeUnmatchedRequests getUnmatchedRequests() {
+                return this.unmatchedRequests;
+            }
+
+            /**
+             * Sets what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
+             *
+             * @param unmatchedRequests the choice; required when there are rules and no {@code allowed-ids}, and
+             *                          refused at startup otherwise
+             */
+            public void setUnmatchedRequests(SpiffeUnmatchedRequests unmatchedRequests) {
+                this.unmatchedRequests = unmatchedRequests;
+            }
 
             /**
              * Returns the rules per path ({@code spiffe.mtls.server.rules}); empty by default.
@@ -514,7 +543,7 @@ public class SpiffeProperties {
 
             /**
              * Returns the client SPIFFE ID patterns allowed to call this application
-             * ({@code spiffe.mtls.server.allowed-ids}); empty by default, which disables enforcement.
+             * ({@code spiffe.mtls.server.allowed-ids}); empty by default, which means no check unless rules are set.
              *
              * @return the mutable list of allowed client SPIFFE ID patterns
              */
@@ -526,7 +555,7 @@ public class SpiffeProperties {
              * Sets the client SPIFFE ID patterns allowed to call this application
              * ({@code spiffe.mtls.server.allowed-ids}).
              *
-             * @param allowedIds the allowed client SPIFFE ID patterns; empty disables enforcement
+             * @param allowedIds the allowed client SPIFFE ID patterns; empty means no check unless rules are set
              */
             public void setAllowedIds(List<String> allowedIds) {
                 this.allowedIds = allowedIds;

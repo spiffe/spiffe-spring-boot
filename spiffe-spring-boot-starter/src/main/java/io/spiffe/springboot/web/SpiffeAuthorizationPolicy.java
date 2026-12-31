@@ -37,15 +37,14 @@ public interface SpiffeAuthorizationPolicy {
     Decision authorize(Request request);
 
     /**
-     * Returns the policy of a single allow-list: any request when the list accepts any SPIFFE ID, and otherwise only
-     * callers that present an X.509-SVID with a SPIFFE ID on the list.
+     * Returns the policy of a single allow-list: only callers that present an X.509-SVID with a SPIFFE ID on the list.
      *
-     * @param allowed the SPIFFE IDs allowed to call
+     * @param allowed the SPIFFE IDs allowed to call; {@link SpiffeIdMatcher#any()} still requires an X.509-SVID
      * @return the policy
      */
     static SpiffeAuthorizationPolicy allowing(SpiffeIdMatcher allowed) {
         Objects.requireNonNull(allowed, "allowed");
-        return request -> allowed.isAny() ? Decision.allow() : Decision.of(request, allowed);
+        return request -> Decision.of(request, allowed);
     }
 
     /**
