@@ -158,8 +158,11 @@ spiffe:
 - `methods` is optional. Above, only the batch job may write orders, and the whole `shop` namespace may read them. `GET` covers `HEAD` too, since Spring MVC and WebFlux answer `HEAD` with the `GET` handler.
 - A rule needs at least one path and at least one ID. Startup fails otherwise.
 - `exclude-paths` comes first: an excluded path is never checked.
+- The filter runs at order `-200`, ahead of Spring Security and after Spring has applied `_method`: a `POST` turned into a `DELETE` is under the rule for `DELETE`. A filter of your own that changes the path or the method must run before it.
 
-Paths are relative to the context path and use the syntax of Spring MVC and WebFlux mappings. They are matched the way those frameworks match a request to a handler: each segment is decoded and its `;parameters` dropped, so `/%61dmin/x` and `/admin;v=1/x` are under the `/admin/**` rule. A path that could still be read in two ways is refused for every caller while rules are in place: one with a `.` or `..` segment, `//`, a backslash, or an encoded `/`, `\`, `.` or `%`.
+Write paths as in your controllers' mappings: in the same syntax, and without the context path, `spring.mvc.servlet.path` or `spring.webflux.base-path`. With `spring.mvc.servlet.path=/api`, a rule for `/admin/**` covers `/api/admin/users`, and so does one for `/api/admin/**`. Set that property even if you register the `DispatcherServlet` on that path yourself. Another servlet's paths keep their prefix, such as `/h2-console/**`.
+
+Paths are matched the way Spring MVC and WebFlux match a request to a handler: each segment is decoded and its `;parameters` dropped, so `/%61dmin/x` and `/admin;v=1/x` are under the `/admin/**` rule. A path that could still be read in two ways is refused for every caller while rules are in place: one with a `.` or `..` segment, `//`, a backslash, or an encoded `/`, `\`, `.` or `%`.
 
 ### Your own policy { #authorization-policy }
 

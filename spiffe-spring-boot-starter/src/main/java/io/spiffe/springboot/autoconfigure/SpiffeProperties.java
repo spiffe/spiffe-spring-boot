@@ -448,7 +448,7 @@ public class SpiffeProperties {
              */
             public static class Rule {
 
-                /** Path patterns the rule covers, relative to the context path, such as /admin/**. */
+                /** Path patterns the rule covers, as in the controllers' mappings, such as /admin/**. */
                 private List<String> paths = new ArrayList<>();
 
                 /** HTTP methods the rule covers. Empty covers all methods, and GET covers HEAD too. */
@@ -469,7 +469,7 @@ public class SpiffeProperties {
                 /**
                  * Sets the path patterns the rule covers ({@code paths}).
                  *
-                 * @param paths the path patterns, relative to the context path
+                 * @param paths the path patterns, without the context path; {@code spring.mvc.servlet.path} is optional
                  */
                 public void setPaths(List<String> paths) {
                     this.paths = paths;

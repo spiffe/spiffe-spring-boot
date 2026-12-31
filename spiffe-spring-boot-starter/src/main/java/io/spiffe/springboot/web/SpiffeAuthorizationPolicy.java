@@ -54,7 +54,8 @@ public interface SpiffeAuthorizationPolicy {
      * @param peer   the caller's SPIFFE ID, from a certificate chain the TLS layer has verified, or {@code null} when
      *               the caller presented no X.509-SVID
      * @param method the HTTP method, in upper case
-     * @param path   the request path within the application, as the caller sent it: not decoded and not normalised.
+     * @param path   the request path within the application, without the context path and Spring MVC's servlet path, as
+     *               the caller sent it: not decoded and not normalised.
      *               A policy that matches on it must treat {@code %2e}, {@code ;} and the like with the same care as
      *               the framework that dispatches the request
      */

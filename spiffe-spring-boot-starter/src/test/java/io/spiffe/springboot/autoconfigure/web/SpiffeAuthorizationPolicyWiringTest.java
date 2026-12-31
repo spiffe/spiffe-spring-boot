@@ -1,6 +1,7 @@
 package io.spiffe.springboot.autoconfigure.web;
 
 import io.spiffe.spiffeid.SpiffeId;
+import io.spiffe.springboot.autoconfigure.SpiffeProperties;
 import io.spiffe.springboot.autoconfigure.SpiffeWorkloadApiAutoConfiguration;
 import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.test.TestIdentitySource;
@@ -23,6 +24,8 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -59,6 +62,24 @@ class SpiffeAuthorizationPolicyWiringTest {
     private static boolean allowsStranger(ApplicationContext context) {
         return context.getBean(SpiffeRuleAuthorizationPolicy.class).authorize(new SpiffeAuthorizationPolicy.Request(
                 SpiffeId.parse("spiffe://other.org/x"), "POST", "/admin/1")).allowed();
+    }
+
+    @Test
+    @DisplayName("a rule may include spring.mvc.servlet.path, which means nothing to WebFlux")
+    void ruleWithServletPath() {
+        String[] settings = { "spring.mvc.servlet.path=/api/", "spiffe.mtls.server.allowed-ids=*",
+                "spiffe.mtls.server.rules[0].paths=/api/admin/**",
+                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ns/ops/*" };
+        this.servlet.withPropertyValues(settings).run(context -> {
+            assertThat(allowsStranger(context)).isFalse();
+            SpiffeProperties.Mtls.Server.Rule rule = context.getBean(SpiffeProperties.class).getMtls().getServer()
+                    .getRules().get(0);
+            rule.setPaths(List.of("/api/other/**"));
+            assertThat(allowsStranger(context)).isTrue();
+            rule.setPaths(List.of("/api/admin/**"));
+            assertThat(allowsStranger(context)).as("a rule changed while running").isFalse();
+        });
+        this.reactive.withPropertyValues(settings).run(context -> assertThat(allowsStranger(context)).isTrue());
     }
 
     @Test

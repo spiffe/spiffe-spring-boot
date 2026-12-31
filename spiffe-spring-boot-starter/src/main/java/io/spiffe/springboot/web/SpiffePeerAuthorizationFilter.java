@@ -9,6 +9,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -19,8 +20,8 @@ import java.util.Optional;
  * {@code jakarta.servlet.request.X509Certificate} request attribute, and stored under {@link SpiffePeers#ATTRIBUTE}.
  * The chain itself is not verified here; that is the job of the TLS layer. Then:
  * <ul>
- * <li>if the request path, relative to the context path, matches one of the exclude paths (Ant-style patterns), the
- * request proceeds and the policy is not asked. Exclusion only applies
+ * <li>if the request path, without the context path and the {@linkplain #setServletPath servlet path}, matches one of
+ * the exclude paths (Ant-style patterns), the request proceeds and the policy is not asked. Exclusion only applies
  * to a raw path that is already canonical (no {@code .}/{@code ..} segments, {@code ;} parameters, {@code %} escapes,
  * empty segments or backslashes), so a path the container would normalise elsewhere, such as
  * {@code /actuator/..;/admin}, is enforced;</li>
@@ -39,6 +40,8 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     private static final String CERTIFICATE_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
     private final SpiffePeerEnforcement enforcement;
+
+    private volatile String servletPath = "";
 
     /**
      * Creates a filter that enforces the given policy on every request, with no excluded path.
@@ -85,12 +88,27 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
         this.enforcement.setDenialListeners(denialListeners);
     }
 
+    /**
+     * Sets the path Spring MVC's {@code DispatcherServlet} is mapped to ({@code spring.mvc.servlet.path}), which is not
+     * part of the paths its controllers, the policy and the excluded paths use.
+     *
+     * @param servletPath the servlet path, such as {@code /api}; empty for the root, which is the default
+     */
+    public void setServletPath(String servletPath) {
+        this.servletPath = Objects.requireNonNull(servletPath, "servletPath");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Optional<SpiffeId> peer = SpiffePeers.fromChain(request.getAttribute(CERTIFICATE_ATTRIBUTE));
         peer.ifPresent(id -> request.setAttribute(SpiffePeers.ATTRIBUTE, id));
         String path = request.getRequestURI().substring(request.getContextPath().length());
+        // Only for Spring MVC's servlet: the paths of any other servlet keep their prefix. Spring MVC itself refuses a
+        // request that writes the prefix in another way, such as /%61pi for /api.
+        if (this.servletPath.equals(request.getServletPath()) && path.startsWith(this.servletPath)) {
+            path = path.substring(this.servletPath.length());
+        }
         SpiffePeerEnforcement.Refusal refusal = this.enforcement.check(peer.orElse(null), request.getMethod(), path,
                 request.getRequestURI());
         if (refusal == null) {
