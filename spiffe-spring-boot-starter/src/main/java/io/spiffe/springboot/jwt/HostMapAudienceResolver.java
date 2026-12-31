@@ -1,7 +1,6 @@
 package io.spiffe.springboot.jwt;
 
 import java.net.URI;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -12,15 +11,12 @@ final class HostMapAudienceResolver implements SpiffeJwtAudienceResolver {
 
     private final List<String> defaultAudience;
 
-    private final Map<String, List<String>> byHost;
+    private final Map<String, String> byHost;
 
     HostMapAudienceResolver(String defaultAudience, Map<String, String> byHost) {
         this.defaultAudience = (defaultAudience == null || defaultAudience.isBlank()) ? List.of()
                 : List.of(defaultAudience);
-        // Map.copyOf first, so a null key or value fails as documented.
-        Map<String, List<String>> lists = new HashMap<>();
-        Map.copyOf(byHost).forEach((host, audience) -> lists.put(host, List.of(audience)));
-        this.byHost = Map.copyOf(lists);
+        this.byHost = Map.copyOf(byHost);
     }
 
     @Override
@@ -29,13 +25,12 @@ final class HostMapAudienceResolver implements SpiffeJwtAudienceResolver {
             return List.of(explicit);
         }
         if (uri != null && uri.getHost() != null) {
-            List<String> byHostAndPort = this.byHost.get(uri.getHost() + ":" + uri.getPort());
-            if (byHostAndPort != null) {
-                return byHostAndPort;
+            String audience = this.byHost.get(uri.getHost() + ":" + uri.getPort());
+            if (audience == null) {
+                audience = this.byHost.get(uri.getHost());
             }
-            List<String> host = this.byHost.get(uri.getHost());
-            if (host != null) {
-                return host;
+            if (audience != null) {
+                return List.of(audience);
             }
         }
         return this.defaultAudience;

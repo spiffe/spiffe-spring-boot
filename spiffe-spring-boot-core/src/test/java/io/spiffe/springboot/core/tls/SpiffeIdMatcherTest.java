@@ -4,6 +4,7 @@ import io.spiffe.spiffeid.SpiffeId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -26,6 +27,14 @@ class SpiffeIdMatcherTest {
                 .withMessageContaining("at least one SPIFFE ID pattern");
         assertThatIllegalArgumentException().isThrownBy(() -> SpiffeIdMatcher.of((Collection<String>) null));
         assertThatIllegalArgumentException().isThrownBy(() -> SpiffeIdMatcher.of());
+    }
+
+    @Test
+    @DisplayName("a null pattern is refused as invalid configuration")
+    void nullPattern() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> SpiffeIdMatcher.of(Arrays.asList("spiffe://example.org/a", null)))
+                .withMessageContaining("is null");
     }
 
     @Test

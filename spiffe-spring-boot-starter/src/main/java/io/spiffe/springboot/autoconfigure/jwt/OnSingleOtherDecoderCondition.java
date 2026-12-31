@@ -25,14 +25,9 @@ class OnSingleOtherDecoderCondition extends SpringBootCondition implements Confi
 
     @Override
     public ConditionOutcome getMatchOutcome(ConditionContext context, AnnotatedTypeMetadata metadata) {
-        Object typeName = metadata.getAnnotationAttributes(ConditionalOnSingleOtherDecoder.class.getName(), true).get("type");
+        String name = (String) metadata.getAnnotationAttributes(ConditionalOnSingleOtherDecoder.class.getName(), true)
+                .get("type");
         ConfigurableListableBeanFactory beanFactory = context.getBeanFactory();
-        if (beanFactory == null) {
-            return ConditionOutcome.noMatch("no bean factory");
-        }
-        if (!(typeName instanceof String name)) {
-            return ConditionOutcome.noMatch("no decoder type");
-        }
         Class<?> type = ClassUtils.resolveClassName(name, context.getClassLoader());
         String[] names = beanFactory.getBeanNamesForType(type, true, false);
         if (names.length != 1) {

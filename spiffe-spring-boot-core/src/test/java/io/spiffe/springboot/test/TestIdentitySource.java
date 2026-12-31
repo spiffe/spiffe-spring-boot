@@ -57,7 +57,9 @@ public final class TestIdentitySource extends AbstractSpiffeIdentitySource {
         this.jwtFetches.incrementAndGet();
         Set<String> audiences = new LinkedHashSet<>();
         audiences.add(audience);
-        audiences.addAll(List.of(extraAudiences));
+        if (extraAudiences != null) {
+            audiences.addAll(List.of(extraAudiences));
+        }
         try {
             return JwtSvid.parseInsecure(this.minter.mint(this.spiffeId, new ArrayList<>(audiences), Duration.ofMinutes(5)),
                     audiences);

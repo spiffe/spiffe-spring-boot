@@ -4,10 +4,8 @@ import io.spiffe.exception.SocketEndpointAddressException;
 import io.spiffe.workloadapi.Address;
 
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -15,8 +13,8 @@ import java.util.function.Predicate;
  * Where the Workload API listens, resolved from config, SPIFFE_ENDPOINT_SOCKET, or well-known agent paths.
  * <p>
  * Addresses are validated by java-spiffe's {@link Address#parseAddress(String)}, which applies the SPIFFE Workload
- * Endpoint rules. Use {@link #parse(String)} or {@link #resolve(String)} to obtain a validated address; the canonical
- * constructor does not validate its argument.
+ * Endpoint rules. Use {@link #parse(String)} or {@link #resolve(String, String, List, Predicate)} to obtain a validated
+ * address; the canonical constructor does not validate its argument.
  *
  * @param uri the {@code unix:} or {@code tcp:} URI of the Workload API
  */
@@ -61,36 +59,23 @@ public record WorkloadApiAddress(URI uri) {
      * the next source. Well-known sockets are probed in the order of {@code knownSockets}.
      *
      * @param explicit     the configured address; null or blank to skip it
-     * @param env          the environment to read {@link #ENDPOINT_SOCKET_ENV} from
+     * @param fromEnv      the value of {@link #ENDPOINT_SOCKET_ENV}; null or blank to skip it
      * @param knownSockets the socket paths to probe, in order; each must be absolute
      * @param exists       tells whether a socket path exists
      * @return the resolved address, or empty when no source yields one
      * @throws IllegalArgumentException if the explicit value, the environment value, or a matching well-known path is
      *                                  not a valid address
      */
-    public static Optional<WorkloadApiAddress> resolve(String explicit, Map<String, String> env, List<String> knownSockets,
+    public static Optional<WorkloadApiAddress> resolve(String explicit, String fromEnv, List<String> knownSockets,
             Predicate<Path> exists) {
         if (explicit != null && !explicit.isBlank()) {
             return Optional.of(parse(explicit));
         }
-        String fromEnv = env.get(ENDPOINT_SOCKET_ENV);
         if (fromEnv != null && !fromEnv.isBlank()) {
             return Optional.of(parse(fromEnv));
         }
         return knownSockets.stream().filter(candidate -> exists.test(Path.of(candidate))).findFirst()
                 .map(WorkloadApiAddress::parse);
-    }
-
-    /**
-     * Resolves the address from the given explicit value, the process environment, and the existing
-     * {@link #KNOWN_SOCKETS}.
-     *
-     * @param explicit the configured address; null or blank to skip it
-     * @return the resolved address, or empty when no source yields one
-     * @throws IllegalArgumentException if the explicit or environment value is not a valid address
-     */
-    public static Optional<WorkloadApiAddress> resolve(String explicit) {
-        return resolve(explicit, System.getenv(), KNOWN_SOCKETS, Files::exists);
     }
 
     @Override

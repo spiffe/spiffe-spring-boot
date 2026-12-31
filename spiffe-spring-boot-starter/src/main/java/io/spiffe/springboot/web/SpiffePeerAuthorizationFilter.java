@@ -9,9 +9,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Records the mTLS caller's SPIFFE ID on the request and asks the {@link SpiffeAuthorizationPolicy} whether the
@@ -40,15 +38,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
 
     private static final String CERTIFICATE_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
-    private final SpiffeAuthorizationPolicy policy;
-
-    private final SpiffeAuditLog audit = new SpiffeAuditLog();
-
-    private volatile List<String> excludePaths = List.of();
-
-    private volatile SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
-
-    private final AtomicReference<List<SpiffePeerDenialListener>> denialListeners = new AtomicReference<>(List.of());
+    private final SpiffePeerEnforcement enforcement;
 
     /**
      * Creates a filter that enforces the given policy on every request, with no excluded path.
@@ -61,7 +51,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * @throws NullPointerException if {@code policy} is null
      */
     public SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy policy) {
-        this.policy = Objects.requireNonNull(policy, "policy");
+        this.enforcement = new SpiffePeerEnforcement(policy);
     }
 
     /**
@@ -71,7 +61,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
      */
     public void setExcludePaths(List<String> excludePaths) {
-        this.excludePaths = List.copyOf(excludePaths);
+        this.enforcement.setExcludePaths(excludePaths);
     }
 
     /**
@@ -82,7 +72,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * @throws NullPointerException if {@code mode} is null
      */
     public void setMode(SpiffeAuthorizationMode mode) {
-        this.mode = Objects.requireNonNull(mode, "mode");
+        this.enforcement.setMode(mode);
     }
 
     /**
@@ -92,7 +82,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * @param denialListeners the listeners, called in order
      */
     public void setDenialListeners(List<SpiffePeerDenialListener> denialListeners) {
-        this.denialListeners.set(List.copyOf(denialListeners));
+        this.enforcement.setDenialListeners(denialListeners);
     }
 
     @Override
@@ -101,27 +91,12 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
         Optional<SpiffeId> peer = SpiffePeers.fromChain(request.getAttribute(CERTIFICATE_ATTRIBUTE));
         peer.ifPresent(id -> request.setAttribute(SpiffePeers.ATTRIBUTE, id));
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (SpiffePeers.isExcluded(path, this.excludePaths)) {
+        SpiffePeerEnforcement.Refusal refusal = this.enforcement.check(peer.orElse(null), request.getMethod(), path,
+                request.getRequestURI());
+        if (refusal == null) {
             chain.doFilter(request, response);
             return;
         }
-        SpiffeAuthorizationPolicy.Decision decision = this.policy
-                .authorize(new SpiffeAuthorizationPolicy.Request(peer.orElse(null), request.getMethod(), path));
-        // A policy that answers nothing has not allowed the request.
-        if (decision != null && decision.allowed()) {
-            chain.doFilter(request, response);
-            return;
-        }
-        int status = peer.isEmpty() ? HttpServletResponse.SC_UNAUTHORIZED : HttpServletResponse.SC_FORBIDDEN;
-        String reason = SpiffePeers.reason(decision);
-        boolean enforced = this.mode == SpiffeAuthorizationMode.ENFORCE;
-        SpiffePeers.denied(this.denialListeners.get(), status, peer.orElse(null), request.getMethod(),
-                request.getRequestURI(), enforced, reason);
-        if (!enforced) {
-            this.audit.refused(request.getMethod(), request.getRequestURI(), peer, status, reason);
-            chain.doFilter(request, response);
-            return;
-        }
-        response.sendError(status, reason);
+        response.sendError(refusal.status(), refusal.reason());
     }
 }

@@ -22,8 +22,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
-import org.springframework.web.reactive.config.WebFluxConfigurer;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.server.WebFilter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -73,7 +72,7 @@ public class SpiffeWebAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    @ConditionalOnClass({ jakarta.servlet.Filter.class, WebMvcConfigurer.class, FilterRegistrationBean.class })
+    @ConditionalOnClass({ jakarta.servlet.Filter.class, FilterRegistrationBean.class })
     static class Servlet {
 
         @Bean
@@ -94,7 +93,7 @@ public class SpiffeWebAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
-    @ConditionalOnClass(WebFluxConfigurer.class)
+    @ConditionalOnClass(WebFilter.class)
     static class Reactive {
 
         @Bean

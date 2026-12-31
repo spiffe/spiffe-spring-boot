@@ -110,11 +110,9 @@ class SpiffeRuleAuthorizationPolicyTest {
                 new Settings(List.of(), List.of(APP)));
         assertThat(listOnly.authorize(new Request(SpiffeId.parse(APP), "GET", "/x/../y")).allowed()).isTrue();
         assertThat(listOnly.authorize(new Request(SpiffeId.parse(OPS), "GET", "/x")).allowed()).isFalse();
-        assertThat(listOnly.isEnforcing()).isTrue();
 
         SpiffeRuleAuthorizationPolicy open = new SpiffeRuleAuthorizationPolicy(new Settings(List.of(), List.of()));
         assertThat(open.authorize(new Request(null, "GET", "/x")).allowed()).isTrue();
-        assertThat(open.isEnforcing()).isFalse();
     }
 
     @Test

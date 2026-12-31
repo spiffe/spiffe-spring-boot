@@ -25,6 +25,8 @@ public final class SpiffePeers {
      */
     public static final String ATTRIBUTE = SpiffePeers.class.getName() + ".peer";
 
+    static final String NO_SVID = "no SPIFFE X.509-SVID client certificate";
+
     private static final AntPathMatcher PATHS = new AntPathMatcher();
 
     private SpiffePeers() {

@@ -9,7 +9,6 @@ import org.springframework.core.env.Environment;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -27,9 +26,8 @@ final class WorkloadApiAddresses {
         String explicit = binder.bind("spiffe.workload-api.socket", String.class).orElse(null);
         List<String> known = binder.bind("spiffe.workload-api.known-sockets", Bindable.listOf(String.class))
                 .orElse(WorkloadApiAddress.KNOWN_SOCKETS);
-        String env = environment.getProperty(WorkloadApiAddress.ENDPOINT_SOCKET_ENV);
-        Map<String, String> envMap = env != null ? Map.of(WorkloadApiAddress.ENDPOINT_SOCKET_ENV, env) : Map.of();
-        return WorkloadApiAddress.resolve(explicit, envMap, known, Files::exists);
+        return WorkloadApiAddress.resolve(explicit, environment.getProperty(WorkloadApiAddress.ENDPOINT_SOCKET_ENV),
+                known, Files::exists);
     }
 
     /** Waits for an address to resolve, for a required Workload API whose socket is mounted a moment after startup. */
