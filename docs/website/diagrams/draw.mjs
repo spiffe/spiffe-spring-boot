@@ -206,5 +206,9 @@ ${out.join('\n')}
   d.logo(560, 809, 30, L.spire);
   d.logo(160, 944, 36, L.spiffe);
   d.logo(1002, 942, 40, L.spring);
+
+  d.box(50, 85, 370, 130, { fill: '#ffffff', dashed: true, color: C.orange, title: 'spiffe-spring-boot-test', lines: ['@AutoConfigureSpiffe · spiffePeer(...)', 'an in-memory identity, no agent'] });
+  d.arrow([[556, 120], [424, 120]], { color: C.orange, dashed: true, label: 'test scope', lx: 490, ly: 108 });
+  d.arrow([[235, 218], [235, 316]], { color: C.orange, label: 'depends on the starter', lx: 245, ly: 272, anchor: 'start' });
   fs.writeFileSync(new URL('../../img/modules.svg', import.meta.url), d.svg());
 }

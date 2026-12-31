@@ -6,7 +6,7 @@ description: "The SPIFFE Spring Boot artifacts, the dependencies they bring, and
 
 Most applications need exactly one dependency: `spiffe-spring-boot-starter`. It holds all the auto-configuration and brings in the Spring-free core. Add `spiffe-spring-boot-test` at test scope to [test your application](testing-your-app.md) without an agent.
 
-![The modules: starter and core](img/modules.svg){ width="100%" }
+![The modules: starter, core and test support](img/modules.svg){ width="100%" }
 
 <!-- cols: 2,3 -->
 | Artifact | Purpose |

@@ -181,7 +181,7 @@ ID patterns accept four forms everywhere:
 
 ## Modules
 
-![The modules: starter and core](docs/img/modules.svg)
+![The modules: starter, core and test support](docs/img/modules.svg)
 
 | Module | Purpose | Depends on |
 |---|---|---|
