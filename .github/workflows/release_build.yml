@@ -1,4 +1,5 @@
-# Publishes a release to Maven Central when a vX.Y.Z tag is pushed, with java-spiffe's secret names.
+# Uploads a release to Maven Central when a vX.Y.Z tag is pushed, with java-spiffe's secret names.
+# The upload is then checked and published by hand in the Central Portal.
 # The tag comes from ./mvnw release:prepare (see CONTRIBUTING.md), so the tagged POMs carry the release version.
 name: Release Build
 on:
@@ -18,6 +19,8 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Holds the PGP secrets, and only v* tags can use it.
+    environment: release
     timeout-minutes: 30
     env:
       SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
@@ -52,5 +55,5 @@ jobs:
           version=$(sed -n '/<artifactId>spiffe-spring-boot-parent<\/artifactId>/{n;s:.*<version>\(.*\)</version>.*:\1:p;q;}' pom.xml)
           [ "v$version" = "$TAG" ] || { echo "pom.xml has $version, the tag is $TAG"; exit 1; }
       # The tagged commit already passed the Build workflow on main.
-      - name: Publish to Maven Central
+      - name: Upload to Maven Central
         run: ./mvnw $MAVEN_ARGS -Pgpg -DskipTests deploy
