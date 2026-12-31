@@ -12,11 +12,11 @@ description: "Answers about SPIFFE Spring Boot: hostname verification, Tomcat al
 
 ### Which Java and Spring Boot versions are supported? { #which-versions }
 
-Java 17 or later, and Spring Boot 4.0, 4.1 or 4.2. The jars target Java 17 and are built against Spring Boot 4.2.1. CI runs every test on Java 17, 21 and 25, on Linux and macOS, on every change, and daily against the first and the latest release of Spring Boot 4.0 and 4.1; the project itself is built with Java 25.
+Java 17 or later, and Spring Boot 4.0.9 or later, 4.1.2 or later, or 4.2. The jars target Java 17 and are built against Spring Boot 4.2.1. CI runs every test on Java 17, 21 and 25, on Linux and macOS, on every change, and daily against the lowest supported and the latest release of Spring Boot 4.0 and 4.1; the project itself is built with Java 25.
 
 Spring Boot 4.0 does not manage gRPC versions, so on 4.0 the gRPC modules that java-spiffe brings can resolve to different versions. Import `io.grpc:grpc-bom` in your `dependencyManagement` to align them. Spring Boot 4.1 and later do this for you.
 
-Prefer Spring Boot 4.0.9, 4.1.2 or later. On earlier 4.0 and 4.1 releases, Spring Boot replaces an embedded Tomcat's TLS configuration on every bundle update, which drops the SPIFFE SSL context. The starter puts it back after each update, but between the two the allow-list is not applied at the handshake.
+On earlier 4.0 and 4.1 releases, Spring Boot replaces an embedded Tomcat's TLS configuration on every bundle update, which drops the SPIFFE SSL context: around a rotation, a caller that is not on `spiffe.ssl.allowed-ids` could get past the handshake. An embedded Tomcat with a SPIFFE bundle therefore fails to start on them.
 
 ### Does it only work on Kubernetes? { #kubernetes-only }
 

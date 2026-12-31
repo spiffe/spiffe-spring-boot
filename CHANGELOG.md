@@ -2,8 +2,8 @@
 
 ## [Unreleased]
 
-First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workload identity for Spring Boot 4.0
-to 4.2 and Java 17 or later, built on java-spiffe 0.10.1.
+First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workload identity for Spring Boot
+4.0.9 or later, 4.1.2 or later and 4.2, and Java 17 or later, built on java-spiffe 0.10.1.
 
 - **Identity** from any SPIFFE Workload API: the socket comes from `spiffe.workload-api.socket`,
   `SPIFFE_ENDPOINT_SOCKET` or a well-known SPIRE path; SVIDs and bundles rotate with no restart, and the watches

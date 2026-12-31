@@ -26,18 +26,16 @@ Any SPIFFE Workload API implementation works.
 
 | Component | Versions |
 |---|---|
-| Spring Boot | 4.0, 4.1 and 4.2 (built against 4.2; CI tests the first and the latest release of 4.0 and 4.1 every day) |
+| Spring Boot | 4.0.9 or later, 4.1.2 or later, and 4.2 (built against 4.2; CI tests the lowest supported and the latest release of 4.0 and 4.1 every day) |
 | Java | 17 or later (CI tests 17, 21 and 25, on Linux and macOS) |
 | java-spiffe | 0.10.1 |
 | SPIFFE Workload API | any implementation; the integration tests run against SPIRE 1.16.0 |
 
 On Spring Boot 4.0, which does not manage gRPC versions, import `io.grpc:grpc-bom` in your `dependencyManagement` so
-that all gRPC modules share one version. Prefer Spring Boot 4.0.9, 4.1.2 or later (see the known limitations below).
+that all gRPC modules share one version.
 
 ## Known limitations
 
-- **Spring Boot before 4.0.9 and 4.1.2:** an embedded Tomcat loses the SPIFFE SSL context on every rotation until the
-  starter puts it back, a short window in which the allow-list is not applied at the handshake.
 - **Reactor Netty client:** `WebClient`'s default client builds its own SSL context from the bundle's managers, so it
   does not check the server again on a resumed TLS session
   ([details](https://spiffe.github.io/spiffe-spring-boot/faq.html#resumed-sessions)).
