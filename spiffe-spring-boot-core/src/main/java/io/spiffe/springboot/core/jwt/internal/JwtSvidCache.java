@@ -33,8 +33,7 @@ import java.util.logging.Logger;
  * <ul>
  * <li>A fresh entry is returned as is.</li>
  * <li>An entry that is usable but no longer fresh is returned too, while one renewal runs on the refresh executor, so
- * callers do not wait for the backend. A cache created without a refresh executor renews it on the calling thread
- * instead and returns the new JWT-SVID.</li>
+ * callers do not wait for the backend.</li>
  * <li>With no usable entry, the caller fetches one and waits for it.</li>
  * </ul>
  * There is at most one fetch in flight per audience set: concurrent callers that need to wait share its result or its

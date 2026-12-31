@@ -8,6 +8,7 @@ import io.spiffe.springboot.test.TestPki;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
 import io.spiffe.springboot.web.SpiffePeerWebFilter;
 import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy;
+import jakarta.servlet.Filter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -15,8 +16,12 @@ import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -97,10 +102,32 @@ class SpiffeAuthorizationPolicyWiringTest {
     }
 
     @Test
-    @DisplayName("a servlet application without Spring MVC still gets the peer filter")
+    @DisplayName("a servlet application without Spring MVC still gets the peer filter, which refuses other callers")
     void servletWithoutSpringMvc() {
         this.servlet.withClassLoader(new FilteredClassLoader(WebMvcConfigurer.class))
                 .withPropertyValues("spiffe.mtls.server.allowed-ids=spiffe://example.org/app")
-                .run(context -> assertThat(context).hasNotFailed().hasBean("spiffePeerAuthorizationFilter"));
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasBean("spiffePeerAuthorizationFilter");
+                    Filter filter = context.getBean("spiffePeerAuthorizationFilter", FilterRegistrationBean.class)
+                            .getFilter();
+
+                    MockHttpServletResponse refused = new MockHttpServletResponse();
+                    MockFilterChain refusedChain = new MockFilterChain();
+                    filter.doFilter(requestFrom("spiffe://example.org/other"), refused, refusedChain);
+                    assertThat(refused.getStatus()).isEqualTo(403);
+                    assertThat(refusedChain.getRequest()).as("the request must not reach the application").isNull();
+
+                    MockHttpServletResponse allowed = new MockHttpServletResponse();
+                    MockFilterChain allowedChain = new MockFilterChain();
+                    filter.doFilter(requestFrom("spiffe://example.org/app"), allowed, allowedChain);
+                    assertThat(allowed.getStatus()).isEqualTo(200);
+                    assertThat(allowedChain.getRequest()).isNotNull();
+                });
+    }
+
+    private static MockHttpServletRequest requestFrom(String spiffeId) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/orders");
+        request.setAttribute("jakarta.servlet.request.X509Certificate", PKI.issue(spiffeId).chain());
+        return request;
     }
 }
