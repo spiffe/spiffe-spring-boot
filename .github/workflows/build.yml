@@ -7,8 +7,8 @@ on:
     branches:
       - main
     paths-ignore: ['**.md', 'docs/**', '.github/workflows/site.yml']
+  # Every pull request, docs-only ones too: a required check that never runs would block the merge.
   pull_request:
-    paths-ignore: ['**.md', 'docs/**', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:

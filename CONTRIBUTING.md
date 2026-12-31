@@ -55,14 +55,18 @@ The code follows [java-spiffe](https://github.com/spiffe/java-spiffe):
 
 ## Releasing
 
-Maintainers release from `main`:
+Releases are made from `main`. Only repository admins can create `v*` tags, so an admin runs step 2:
 
 1. Move the `[Unreleased]` entries of `CHANGELOG.md` under the new version and merge that change.
 2. Run `./mvnw release:prepare`. It sets the release version, tags `vX.Y.Z`, moves `main` to the next `-SNAPSHOT`
    and pushes both. Do not run `release:perform`.
-3. The tag starts the **Release Build** workflow, which signs the artifacts and publishes them to Maven Central.
-4. Publish the GitHub release for the tag with the changelog entries.
+3. The tag starts the **Release Build** workflow, which signs the artifacts, uploads them to the Central Portal and
+   waits until they are validated.
+4. Check the deployment in the [Central Portal](https://central.sonatype.com/publishing/deployments) and publish it.
+   This needs access to the `io.spiffe` namespace.
+5. Publish the GitHub release for the tag with the changelog entries.
 
 Every push to `main` also publishes the current `-SNAPSHOT` to the Maven Central snapshot repository (**Snapshot**
 workflow). Both workflows use the repository secrets `SONATYPE_USERNAME` and `SONATYPE_PASSWORD` (a Central Portal
-user token), and the release also uses `PGP_PRIVATE_KEY` and `PGP_KEY_PASSPHRASE`, the same names as java-spiffe.
+user token). The release also uses `PGP_PRIVATE_KEY` and `PGP_KEY_PASSPHRASE` from the `release` environment, which only
+`v*` tags can use. The names are the same as in java-spiffe.
