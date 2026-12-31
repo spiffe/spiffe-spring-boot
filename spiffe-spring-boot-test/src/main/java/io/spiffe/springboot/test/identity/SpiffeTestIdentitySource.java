@@ -102,11 +102,6 @@ public final class SpiffeTestIdentitySource extends AbstractSpiffeIdentitySource
         return "test";
     }
 
-    @Override
-    public void close() {
-        shutdownNotifier();
-    }
-
     private static Set<String> audiences(String audience, String... extraAudiences) {
         Set<String> audiences = new LinkedHashSet<>();
         audiences.add(Objects.requireNonNull(audience, "audience"));
