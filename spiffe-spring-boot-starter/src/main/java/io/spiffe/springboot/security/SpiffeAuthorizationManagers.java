@@ -49,9 +49,6 @@ public final class SpiffeAuthorizationManagers {
      * @throws NullPointerException     if {@code patterns} or one of its elements is {@code null}
      */
     public static <T> AuthorizationManager<T> hasSpiffeId(String... patterns) {
-        if (patterns.length == 0) {
-            throw new IllegalArgumentException("hasSpiffeId requires at least one SPIFFE ID pattern");
-        }
         SpiffeIdMatcher matcher = SpiffeIdMatcher.of(List.of(patterns));
         return (authentication, object) -> new AuthorizationDecision(matches(authentication.get(), matcher));
     }
@@ -71,7 +68,11 @@ public final class SpiffeAuthorizationManagers {
      * @throws NullPointerException     if {@code trustDomain} is {@code null}
      */
     public static <T> AuthorizationManager<T> inTrustDomain(String trustDomain) {
-        return hasSpiffeId(trustDomain.startsWith("spiffe://") ? trustDomain : "spiffe://" + trustDomain);
+        return hasSpiffeId(trustDomainPattern(trustDomain));
+    }
+
+    static String trustDomainPattern(String trustDomain) {
+        return trustDomain.startsWith("spiffe://") ? trustDomain : "spiffe://" + trustDomain;
     }
 
     static boolean matches(Authentication authentication, SpiffeIdMatcher matcher) {

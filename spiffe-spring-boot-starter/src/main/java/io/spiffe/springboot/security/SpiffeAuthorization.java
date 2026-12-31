@@ -39,9 +39,6 @@ public final class SpiffeAuthorization {
      * @throws IllegalArgumentException if no pattern is given or one is not a valid pattern
      */
     public boolean hasId(Authentication authentication, String... patterns) {
-        if (patterns.length == 0) {
-            throw new IllegalArgumentException("hasId requires at least one SPIFFE ID pattern");
-        }
         List<String> key = List.of(patterns);
         SpiffeIdMatcher matcher = this.matchers.get(key);
         if (matcher == null) {
@@ -62,7 +59,7 @@ public final class SpiffeAuthorization {
      * @return {@code true} if the caller is an authenticated workload of that trust domain
      */
     public boolean inTrustDomain(Authentication authentication, String trustDomain) {
-        return hasId(authentication, trustDomain.startsWith("spiffe://") ? trustDomain : "spiffe://" + trustDomain);
+        return hasId(authentication, SpiffeAuthorizationManagers.trustDomainPattern(trustDomain));
     }
 
     /**

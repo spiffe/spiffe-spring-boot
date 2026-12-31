@@ -55,13 +55,14 @@ class JwtSvidCacheTest {
     }
 
     @Test
-    @DisplayName("serves from cache until half-life, then refetches; works with no iat claim")
+    @DisplayName("serves from cache until half-life, then renews; works with no iat claim")
     void halfLife() {
-        JwtSvidCache cache = new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock);
+        JwtSvidCache cache = cache(this::fetch);
         JwtSvid first = cache.get("bob");
         this.clock.advance(Duration.ofMinutes(4));
         assertThat(cache.get("bob")).isSameAs(first);
         this.clock.advance(Duration.ofMinutes(2));
+        assertThat(cache.get("bob")).as("served while it is renewed").isSameAs(first);
         assertThat(cache.get("bob")).isNotSameAs(first);
         assertThat(this.fetches).hasValue(2);
     }
@@ -69,7 +70,7 @@ class JwtSvidCacheTest {
     @Test
     @DisplayName("audience sets are cache keys regardless of order")
     void perAudience() {
-        JwtSvidCache cache = new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock);
+        JwtSvidCache cache = cache(this::fetch);
         cache.get("a", "b");
         cache.get("b", "a");
         cache.get("c");
@@ -79,7 +80,7 @@ class JwtSvidCacheTest {
     @Test
     @DisplayName("a blank audience is a caller error")
     void blankAudience() {
-        JwtSvidCache cache = new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock);
+        JwtSvidCache cache = cache(this::fetch);
         assertThatIllegalArgumentException().isThrownBy(() -> cache.get(" "));
     }
 
@@ -270,9 +271,9 @@ class JwtSvidCacheTest {
     @Test
     @DisplayName("a failed fetch propagates to the caller and nothing is cached")
     void failedFetch() {
-        JwtSvidCache cache = new JwtSvidCache((audience, extra) -> {
+        JwtSvidCache cache = cache((audience, extra) -> {
             throw new IllegalStateException("agent down");
-        }, Duration.ofMinutes(1), this.clock);
+        });
         assertThatThrownBy(() -> cache.get("bob")).isInstanceOf(IllegalStateException.class).hasMessage("agent down");
         assertThat(cache.peek("bob")).isEmpty();
     }
@@ -282,7 +283,7 @@ class JwtSvidCacheTest {
     void singleFlight() throws Exception {
         CountDownLatch slowFetchStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        JwtSvidCache cache = new JwtSvidCache((audience, extra) -> {
+        JwtSvidCache cache = cache((audience, extra) -> {
             if (audience.equals("slow")) {
                 slowFetchStarted.countDown();
                 try {
@@ -292,7 +293,7 @@ class JwtSvidCacheTest {
                 }
             }
             return fetch(audience, extra);
-        }, Duration.ofMinutes(1), this.clock);
+        });
         ExecutorService callers = Executors.newFixedThreadPool(4);
         try {
             List<Future<JwtSvid>> slow = new ArrayList<>();
@@ -318,7 +319,7 @@ class JwtSvidCacheTest {
     @Test
     @DisplayName("the cache is bounded: beyond its size the least recently used audience is evicted")
     void bounded() {
-        JwtSvidCache cache = new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock, 2, null);
+        JwtSvidCache cache = new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock, 2, Runnable::run);
         cache.get("a");
         cache.get("b");
         cache.get("a");
@@ -328,18 +329,24 @@ class JwtSvidCacheTest {
         assertThat(cache.peek("c")).isPresent();
         assertThat(cache.peek("b")).isEmpty();
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock, 0, null));
+                .isThrownBy(() -> new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock, 0, Runnable::run));
     }
 
     @Test
     @DisplayName("peek never fetches")
     void peek() {
-        JwtSvidCache cache = new JwtSvidCache(this::fetch, Duration.ofMinutes(1), this.clock);
+        JwtSvidCache cache = cache(this::fetch);
         assertThat(cache.peek("bob")).isEmpty();
         assertThat(this.fetches).hasValue(0);
         JwtSvid first = cache.get("bob");
         assertThat(cache.peek("bob")).containsSame(first);
         assertThat(this.fetches).hasValue(1);
+    }
+
+    // Renews on the calling thread, so a renewal has finished when get() returns.
+    private JwtSvidCache cache(JwtSvidCache.Fetcher fetcher) {
+        return new JwtSvidCache(fetcher, Duration.ofMinutes(1), this.clock, JwtSvidCache.DEFAULT_MAX_ENTRIES,
+                Runnable::run);
     }
 
     static final class MutableClock extends Clock {
@@ -389,7 +396,7 @@ class JwtSvidCacheTest {
     void waiterSharesTheFailure() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        JwtSvidCache cache = new JwtSvidCache(blockingFailure(started, release), Duration.ofMinutes(1), this.clock);
+        JwtSvidCache cache = cache(blockingFailure(started, release));
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<JwtSvid> first = pool.submit(() -> cache.get("bob"));
@@ -414,7 +421,7 @@ class JwtSvidCacheTest {
     void waiterInterrupted() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        JwtSvidCache cache = new JwtSvidCache(blockingFailure(started, release), Duration.ofMinutes(1), this.clock);
+        JwtSvidCache cache = cache(blockingFailure(started, release));
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             pool.submit(() -> cache.get("bob"));

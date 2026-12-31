@@ -30,7 +30,7 @@ public final class SpiffePeerArgumentResolver implements HandlerMethodArgumentRe
             NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
         SpiffeId id = (SpiffeId) webRequest.getAttribute(SpiffePeers.ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
         if (id == null && parameter.getParameterAnnotation(SpiffePeer.class).required()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "no SPIFFE X.509-SVID client certificate");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, SpiffePeers.NO_SVID);
         }
         return SpiffePeers.convert(id, parameter.getParameterType());
     }

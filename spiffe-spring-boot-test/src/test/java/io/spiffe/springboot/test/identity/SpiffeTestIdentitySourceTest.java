@@ -44,6 +44,7 @@ class SpiffeTestIdentitySourceTest {
         try (SpiffeTestIdentitySource source = new SpiffeTestIdentitySource("spiffe://example.org/test")) {
             JwtSvid own = source.fetchJwtSvid("orders");
             assertThat(own.getSpiffeId()).hasToString("spiffe://example.org/test");
+            assertThat(source.fetchJwtSvid("orders", (String[]) null).getAudience()).containsExactly("orders");
             String token = source.mintJwtSvid("spiffe://example.org/billing", "orders");
             JwtSvid minted = JwtSvid.parseAndValidate(token, source.jwtBundles().orElseThrow(), Set.of("orders"));
             assertThat(minted.getSpiffeId()).hasToString("spiffe://example.org/billing");

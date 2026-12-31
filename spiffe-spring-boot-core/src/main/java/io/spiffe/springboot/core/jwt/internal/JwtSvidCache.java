@@ -104,38 +104,16 @@ public final class JwtSvidCache {
     private final Map<SortedSet<String>, Backoff> renewalBackoff = new ConcurrentHashMap<>();
 
     /**
-     * Creates a cache that measures time with the system UTC clock and renews on the calling thread.
-     *
-     * @param fetcher       the backend call used on a cache miss or renewal
-     * @param refreshMargin renew an entry when it is this close to expiry
-     * @throws NullPointerException if {@code fetcher} or {@code refreshMargin} is null
-     */
-    public JwtSvidCache(Fetcher fetcher, Duration refreshMargin) {
-        this(fetcher, refreshMargin, Clock.systemUTC());
-    }
-
-    /**
-     * Creates a cache that measures time with the given clock and renews on the calling thread.
-     *
-     * @param fetcher       the backend call used on a cache miss or renewal
-     * @param refreshMargin renew an entry when it is this close to expiry
-     * @param clock         the clock used to timestamp fetches and decide freshness
-     * @throws NullPointerException if any argument is null
-     */
-    public JwtSvidCache(Fetcher fetcher, Duration refreshMargin, Clock clock) {
-        this(fetcher, refreshMargin, clock, DEFAULT_MAX_ENTRIES, null);
-    }
-
-    /**
      * Creates a bounded cache that renews usable entries on the given executor.
      *
      * @param fetcher       the backend call used on a cache miss or renewal
      * @param refreshMargin renew an entry when it is this close to expiry
      * @param clock         the clock used to timestamp fetches and decide freshness
      * @param maxEntries    the number of audience sets kept; the least recently used one is evicted beyond it
-     * @param refresher     runs the renewal of an entry that is past half-life but still usable; {@code null} to renew
-     *                      on the calling thread. The cache does not shut it down.
-     * @throws NullPointerException     if {@code fetcher}, {@code refreshMargin} or {@code clock} is null
+     * @param refresher     runs the renewal of an entry that is past half-life but still usable; the cache does not
+     *                      shut it down
+     * @throws NullPointerException     if {@code fetcher}, {@code refreshMargin}, {@code clock} or {@code refresher} is
+     *                                  null
      * @throws IllegalArgumentException if {@code maxEntries} is less than 1
      */
     public JwtSvidCache(Fetcher fetcher, Duration refreshMargin, Clock clock, int maxEntries, Executor refresher) {
@@ -145,7 +123,7 @@ public final class JwtSvidCache {
         if (maxEntries < 1) {
             throw new IllegalArgumentException("the JWT-SVID cache needs room for at least one entry, got " + maxEntries);
         }
-        this.refresher = refresher;
+        this.refresher = Objects.requireNonNull(refresher, "refresher");
         this.entries = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<SortedSet<String>, Cached> eldest) {
@@ -191,17 +169,6 @@ public final class JwtSvidCache {
         return Optional.ofNullable(cached).map(Cached::svid);
     }
 
-    /**
-     * Discards every cached JWT-SVID, so the next {@link #get(String, String...)} call for any audience set fetches a
-     * new one.
-     */
-    public void clear() {
-        synchronized (this.entries) {
-            this.entries.clear();
-        }
-        this.renewalBackoff.clear();
-    }
-
     private static SortedSet<String> key(String audience, String... extraAudiences) {
         if (audience == null || audience.isBlank()) {
             throw new IllegalArgumentException("a JWT-SVID needs an audience");
@@ -216,23 +183,13 @@ public final class JwtSvidCache {
 
     /** The entry for the key if it is still before half-life, or null. */
     private Cached fresh(SortedSet<String> key) {
-        Cached entry;
-        synchronized (this.entries) {
-            entry = this.entries.get(key);
-        }
-        if (entry == null) {
-            return null;
-        }
-        Duration lifetime = Duration.between(entry.fetchedAt(), entry.expiresAt());
-        return this.clock.instant().isBefore(entry.fetchedAt().plus(lifetime.dividedBy(2))) ? entry : null;
+        Cached entry = entry(key);
+        return (entry != null && beforeHalfLife(entry, this.clock.instant())) ? entry : null;
     }
 
     /** The entry to serve without waiting, or null when the caller has to fetch one. */
     private Cached cached(SortedSet<String> key, String audience, String... extraAudiences) {
-        Cached entry;
-        synchronized (this.entries) {
-            entry = this.entries.get(key);
-        }
+        Cached entry = entry(key);
         if (entry == null) {
             return null;
         }
@@ -240,15 +197,21 @@ public final class JwtSvidCache {
         if (!now.plus(this.refreshMargin).isBefore(entry.expiresAt())) {
             return null;
         }
-        Duration lifetime = Duration.between(entry.fetchedAt(), entry.expiresAt());
-        if (now.isBefore(entry.fetchedAt().plus(lifetime.dividedBy(2)))) {
-            return entry;
+        if (!beforeHalfLife(entry, now)) {
+            refreshInBackground(key, audience, extraAudiences);
         }
-        if (this.refresher == null) {
-            return null;
-        }
-        refreshInBackground(key, audience, extraAudiences);
         return entry;
+    }
+
+    private Cached entry(SortedSet<String> key) {
+        synchronized (this.entries) {
+            return this.entries.get(key);
+        }
+    }
+
+    private static boolean beforeHalfLife(Cached entry, Instant now) {
+        Duration lifetime = Duration.between(entry.fetchedAt(), entry.expiresAt());
+        return now.isBefore(entry.fetchedAt().plus(lifetime.dividedBy(2)));
     }
 
     private Cached load(SortedSet<String> key, String audience, String... extraAudiences) {

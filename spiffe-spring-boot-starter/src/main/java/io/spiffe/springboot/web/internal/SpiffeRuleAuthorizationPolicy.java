@@ -67,16 +67,6 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         this(() -> settings);
     }
 
-    /**
-     * Returns whether the policy can refuse anything: whether it has a rule or a general list.
-     *
-     * @return {@code false} if every request is allowed
-     */
-    public boolean isEnforcing() {
-        Compiled compiled = compiled();
-        return !compiled.rules.isEmpty() || !compiled.allowed.isAny();
-    }
-
     @Override
     public Decision authorize(Request request) {
         Compiled compiled = compiled();
