@@ -55,6 +55,7 @@
     <modules>
         <module>spiffe-spring-boot-core</module>
         <module>spiffe-spring-boot-starter</module>
+        <module>spiffe-spring-boot-test</module>
     </modules>
 
     <properties>
@@ -73,6 +74,16 @@
             <dependency>
                 <groupId>io.spiffe</groupId>
                 <artifactId>spiffe-spring-boot-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.spiffe</groupId>
+                <artifactId>spiffe-spring-boot-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.spiffe</groupId>
+                <artifactId>spiffe-spring-boot-test</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- The core's test fixtures (TestPki, TestIdentitySource, JwtMinter, the fake Workload API server), for the starter's tests. -->

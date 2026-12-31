@@ -4,7 +4,7 @@ description: "How SPIFFE Spring Boot is tested: without infrastructure on every 
 
 # Testing
 
-SPIFFE Spring Boot is tested at two levels: every test runs without any infrastructure, and integration tests run the starter against a real SPIRE server and agent.
+SPIFFE Spring Boot is tested at two levels: every test runs without any infrastructure, and integration tests run the starter against a real SPIRE server and agent. This page is about the starter's own tests; to test an application that uses it, see [Testing your app](testing-your-app.md).
 
 ## Tested without infrastructure
 

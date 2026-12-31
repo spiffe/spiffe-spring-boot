@@ -17,4 +17,7 @@ to 4.2 and Java 17 or later, built on java-spiffe 0.10.1.
   interceptor and a `WebClient` filter that attach cached ones to outgoing calls.
 - **Operations**: a `spiffe` health indicator and info contributor, Micrometer meters, and Spring AOT support.
 - **A Spring-free core module** usable from any Java application.
+- **Test support for applications** (`spiffe-spring-boot-test`): `@AutoConfigureSpiffe` gives a test application an
+  in-memory identity, so the `spiffe` SSL bundle and the peer filter work without an agent, and `spiffePeer(...)`
+  makes MockMvc requests and `WebTestClient` exchanges come from a given SPIFFE ID.
 - **Tests** that need no infrastructure, and integration tests against a real SPIRE server and agent.

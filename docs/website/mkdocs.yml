@@ -38,6 +38,7 @@ nav:
   - Backends: backends.md
   - Modules: modules.md
   - Properties: properties.md
+  - Testing your app: testing-your-app.md
   - Testing: testing.md
   - FAQ: faq.md
   - Community: community.md

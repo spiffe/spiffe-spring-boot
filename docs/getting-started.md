@@ -170,5 +170,6 @@ class WhoAmIController {
 - [Choose who may call you](features.md#peer-authorization) with an allow-list of SPIFFE IDs, and read the caller with `@SpiffePeer`.
 - [Add JWT-SVIDs](features.md#jwt-svid-client) to calls that cross a TLS-terminating proxy.
 - [Use Spring Security](features.md#spring-security) to authorize by SPIFFE ID per endpoint.
+- [Test your application](testing-your-app.md) with an in-memory identity and a SPIFFE caller for MockMvc and `WebTestClient`.
 - [Browse every property](properties.md).
 - [See how the starter is tested](testing.md) against a real SPIRE server and agent.

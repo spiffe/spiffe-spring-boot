@@ -186,9 +186,10 @@ ID patterns accept four forms everywhere:
 | Module | Purpose | Depends on |
 |---|---|---|
 | `spiffe-spring-boot-starter` | The dependency an application adds: all the auto-configuration. Every integration is optional and conditional on its classpath | `spiffe-spring-boot-core`, `spring-boot-starter`; optional: Spring MVC, WebFlux, Tomcat, Jetty, Reactor Netty, `RestClient`, `WebClient`, Spring Security (web, OAuth2 JOSE), health and actuator |
+| `spiffe-spring-boot-test` | Test support for applications, added at test scope: `@AutoConfigureSpiffe` (an in-memory identity from a throwaway trust domain, no agent) and `spiffePeer(...)` for MockMvc and `WebTestClient` | `spiffe-spring-boot-starter`, `spring-boot-test`, `spring-test`, `bcpkix-jdk18on`; optional: servlet API, WebFlux |
 | `spiffe-spring-boot-core` | Spring-free code:<br>- the identity source, on java-spiffe's Workload API client<br>- its transport on `grpc-netty-shaded` (epoll on Linux, NIO unix sockets elsewhere, no extra native jars)<br>- java-spiffe's key and trust managers, wired to the live identity<br>- the JWT-SVID cache and validator | `java-spiffe-core`, `java-spiffe-provider`, `grpc-netty-shaded`, `grpc-api` |
 
-The starter depends on the core, and the core never depends on Spring.
+The starter depends on the core, and the core never depends on Spring. The test module depends on the starter.
 
 The core talks to the Workload API through java-spiffe-core's own client. It plugs in a transport built on
 `grpc-netty-shaded` (java-spiffe's `GrpcChannelProvider` service), so java-spiffe's platform-specific `grpc-netty-*`
