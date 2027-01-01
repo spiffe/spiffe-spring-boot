@@ -1,5 +1,7 @@
 package io.spiffe.springboot.web;
 
+import io.spiffe.bundle.BundleSource;
+import io.spiffe.bundle.x509bundle.X509Bundle;
 import io.spiffe.spiffeid.SpiffeId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.SslInfo;
@@ -9,16 +11,14 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 
 /**
  * Reactive twin of SpiffePeerAuthorizationFilter.
  * <p>
  * The SPIFFE ID is read from the leaf of the peer certificate chain in the request's {@link SslInfo}, and stored under
- * {@link SpiffePeers#ATTRIBUTE} in the exchange attributes. The chain itself is not verified here; that is the job of
- * the TLS layer. Then:
+ * {@link SpiffePeers#ATTRIBUTE} in the exchange attributes. Only a chain that the bundle of the leaf's own trust
+ * domain verifies counts; any other certificate is treated as no X.509-SVID. Then:
  * <ul>
  * <li>if the path within the application matches one of the exclude paths (Ant-style patterns), the exchange proceeds
  * and the {@link SpiffeAuthorizationPolicy} is not asked. As in the servlet filter, exclusion only applies to a raw
@@ -40,7 +40,7 @@ public final class SpiffePeerWebFilter implements WebFilter {
 
     private final SpiffePeerEnforcement enforcement;
 
-    private volatile BooleanSupplier trusted = () -> true;
+    private final SpiffeChainVerifier verifier;
 
     /**
      * Creates a filter that enforces the given policy on every request, with no excluded path.
@@ -48,12 +48,19 @@ public final class SpiffePeerWebFilter implements WebFilter {
      * Use {@link SpiffeAuthorizationPolicy#allowing(io.spiffe.springboot.core.tls.SpiffeIdMatcher)} for a single
      * allow-list, {@link #setExcludePaths(List)} to skip some paths and {@link #setMode(SpiffeAuthorizationMode)} to
      * only audit refusals.
+     * <p>
+     * A client certificate identifies a caller only if the bundle of its own trust domain, from {@code bundles},
+     * verifies its chain, whatever CAs the server's TLS trusts: a certificate from another CA, such as a company one,
+     * never identifies a SPIFFE caller. Verified chains are cached per leaf certificate until that bundle changes.
      *
-     * @param policy decides on every request that is not excluded
-     * @throws NullPointerException if {@code policy} is null
+     * @param policy  decides on every request that is not excluded
+     * @param bundles the X.509 bundles per trust domain, such as the application's
+     *                {@link io.spiffe.springboot.core.SpiffeIdentitySource}
+     * @throws NullPointerException if {@code policy} or {@code bundles} is null
      */
-    public SpiffePeerWebFilter(SpiffeAuthorizationPolicy policy) {
+    public SpiffePeerWebFilter(SpiffeAuthorizationPolicy policy, BundleSource<X509Bundle> bundles) {
         this.enforcement = new SpiffePeerEnforcement(policy);
+        this.verifier = new SpiffeChainVerifier(bundles);
     }
 
     /**
@@ -87,25 +94,10 @@ public final class SpiffePeerWebFilter implements WebFilter {
         this.enforcement.setDenialListeners(denialListeners);
     }
 
-    /**
-     * Sets whether client certificates may identify callers; they always may by default.
-     * <p>
-     * While {@code trusted} returns {@code false}, the filter reads no client certificate: every request is treated
-     * as coming from a caller without an X.509-SVID. The auto-configuration passes a supplier that turns {@code false}
-     * when a server asks for client certificates without verifying them with a SPIFFE bundle.
-     *
-     * @param trusted whether client certificates may identify callers, asked on every request
-     * @throws NullPointerException if {@code trusted} is null
-     */
-    public void setClientCertificatesTrusted(BooleanSupplier trusted) {
-        this.trusted = Objects.requireNonNull(trusted, "trusted");
-    }
-
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         SslInfo ssl = exchange.getRequest().getSslInfo();
-        Optional<SpiffeId> peer = ssl != null && this.trusted.getAsBoolean()
-                ? SpiffePeers.fromChain(ssl.getPeerCertificates()) : Optional.empty();
+        Optional<SpiffeId> peer = ssl != null ? this.verifier.verify(ssl.getPeerCertificates()) : Optional.empty();
         peer.ifPresent(id -> exchange.getAttributes().put(SpiffePeers.ATTRIBUTE, id));
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
         // The whole path, context path included, is reported, as the servlet filter does.

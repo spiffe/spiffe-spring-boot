@@ -55,7 +55,8 @@ class SpiffePeerWebFilterTest {
     }
 
     private SpiffePeerWebFilter filter(SpiffeAuthorizationMode mode) {
-        SpiffePeerWebFilter filter = new SpiffePeerWebFilter(SpiffeAuthorizationPolicy.allowing(this.allowed));
+        SpiffePeerWebFilter filter = new SpiffePeerWebFilter(SpiffeAuthorizationPolicy.allowing(this.allowed),
+                this.pki.snapshot("spiffe://example.org/server").bundles());
         filter.setExcludePaths(List.of("/actuator/**"));
         filter.setMode(mode);
         return filter;

@@ -12,8 +12,6 @@ import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -134,28 +132,6 @@ class SpiffeAuthorizationPolicyWiringTest {
                         .allowed()).isFalse();
             });
         }
-    }
-
-    @Test
-    @DisplayName("SPIFFE authorization means allowed-ids, rules or a policy of the application's own")
-    void authorizes() {
-        SpiffeProperties properties = new SpiffeProperties();
-        SpiffeAuthorizationPolicy own = request -> SpiffeAuthorizationPolicy.Decision.allow();
-        SpiffeAuthorizationPolicy starter = new SpiffeRuleAuthorizationPolicy(
-                new SpiffeRuleAuthorizationPolicy.Settings(List.of(), List.of(), null));
-        assertThat(SpiffeWebAutoConfiguration.authorizes(properties, provider(null)).getAsBoolean()).isFalse();
-        assertThat(SpiffeWebAutoConfiguration.authorizes(properties, provider(starter)).getAsBoolean()).isFalse();
-        assertThat(SpiffeWebAutoConfiguration.authorizes(properties, provider(own)).getAsBoolean()).isTrue();
-        properties.getMtls().getServer().setAllowedIds(List.of("spiffe://example.org/app"));
-        assertThat(SpiffeWebAutoConfiguration.authorizes(properties, provider(starter)).getAsBoolean()).isTrue();
-    }
-
-    private static ObjectProvider<SpiffeAuthorizationPolicy> provider(SpiffeAuthorizationPolicy policy) {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        if (policy != null) {
-            beans.addBean("policy", policy);
-        }
-        return beans.getBeanProvider(SpiffeAuthorizationPolicy.class);
     }
 
     @Test

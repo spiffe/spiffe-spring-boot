@@ -1,5 +1,7 @@
 package io.spiffe.springboot.web;
 
+import io.spiffe.bundle.BundleSource;
+import io.spiffe.bundle.x509bundle.X509Bundle;
 import io.spiffe.spiffeid.SpiffeId;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -13,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 
 /**
  * Records the mTLS caller's SPIFFE ID on the request and asks the {@link SpiffeAuthorizationPolicy} whether the
@@ -21,7 +22,8 @@ import java.util.function.BooleanSupplier;
  * <p>
  * The SPIFFE ID is read from the leaf of the client certificate chain found in the
  * {@code jakarta.servlet.request.X509Certificate} request attribute, and stored under {@link SpiffePeers#ATTRIBUTE}.
- * The chain itself is not verified here; that is the job of the TLS layer. Then:
+ * Only a chain that the bundle of the leaf's own trust domain verifies counts; any other certificate is treated as no
+ * X.509-SVID. Then:
  * <ul>
  * <li>if the request is for Spring MVC's {@code DispatcherServlet} and its URI does not start with the
  * {@linkplain #setServletPath servlet path} as Spring MVC encodes it (such as {@code /%61pi/x} or {@code /api;v=1/x}
@@ -47,7 +49,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
 
     private final SpiffePeerEnforcement enforcement;
 
-    private volatile BooleanSupplier trusted = () -> true;
+    private final SpiffeChainVerifier verifier;
 
     private volatile String servletPath = "";
 
@@ -59,12 +61,19 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * Use {@link SpiffeAuthorizationPolicy#allowing(io.spiffe.springboot.core.tls.SpiffeIdMatcher)} for a single
      * allow-list, {@link #setExcludePaths(List)} to skip some paths and {@link #setMode(SpiffeAuthorizationMode)} to
      * only audit refusals.
+     * <p>
+     * A client certificate identifies a caller only if the bundle of its own trust domain, from {@code bundles},
+     * verifies its chain, whatever CAs the server's TLS trusts: a certificate from another CA, such as a company one,
+     * never identifies a SPIFFE caller. Verified chains are cached per leaf certificate until that bundle changes.
      *
-     * @param policy decides on every request that is not excluded
-     * @throws NullPointerException if {@code policy} is null
+     * @param policy  decides on every request that is not excluded
+     * @param bundles the X.509 bundles per trust domain, such as the application's
+     *                {@link io.spiffe.springboot.core.SpiffeIdentitySource}
+     * @throws NullPointerException if {@code policy} or {@code bundles} is null
      */
-    public SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy policy) {
+    public SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy policy, BundleSource<X509Bundle> bundles) {
         this.enforcement = new SpiffePeerEnforcement(policy);
+        this.verifier = new SpiffeChainVerifier(bundles);
     }
 
     /**
@@ -100,20 +109,6 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Sets whether client certificates may identify callers; they always may by default.
-     * <p>
-     * While {@code trusted} returns {@code false}, the filter reads no client certificate: every request is treated
-     * as coming from a caller without an X.509-SVID. The auto-configuration passes a supplier that turns {@code false}
-     * when a server asks for client certificates without verifying them with a SPIFFE bundle.
-     *
-     * @param trusted whether client certificates may identify callers, asked on every request
-     * @throws NullPointerException if {@code trusted} is null
-     */
-    public void setClientCertificatesTrusted(BooleanSupplier trusted) {
-        this.trusted = Objects.requireNonNull(trusted, "trusted");
-    }
-
-    /**
      * Sets the path Spring MVC's {@code DispatcherServlet} is mapped to (the prefix of Spring Boot's
      * {@code DispatcherServletPath}, such as {@code spring.mvc.servlet.path}), which is not part of the paths its
      * controllers and the policy use. The excluded paths include it.
@@ -130,8 +125,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<SpiffeId> peer = this.trusted.getAsBoolean()
-                ? SpiffePeers.fromChain(request.getAttribute(CERTIFICATE_ATTRIBUTE)) : Optional.empty();
+        Optional<SpiffeId> peer = this.verifier.verify(request.getAttribute(CERTIFICATE_ATTRIBUTE));
         peer.ifPresent(id -> request.setAttribute(SpiffePeers.ATTRIBUTE, id));
         String applicationPath = request.getRequestURI().substring(request.getContextPath().length());
         String path = applicationPath;
