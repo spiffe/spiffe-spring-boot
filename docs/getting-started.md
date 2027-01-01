@@ -8,7 +8,7 @@ This guide takes a Spring Boot application from plain HTTP to mutual TLS with SP
 
 ## Prerequisites
 
-- Java 17 or later and Spring Boot 4.2.1.
+- Java 17 or later, and Spring Boot 4.0.9 or later, 4.1.2 or later, or 4.2.
 - A SPIFFE agent on the machine or node where the app runs: a [SPIRE agent](https://spiffe.io/docs/latest/try/) or any other SPIFFE Workload API implementation.
 
 ## Step 1: Add the starter
