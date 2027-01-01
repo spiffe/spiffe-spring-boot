@@ -193,6 +193,16 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-grpc-server</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-grpc-client</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- The SPIRE integration tests (*IT, run with -Pspire): a SPIRE server and agent in containers. -->
         <dependency>
             <groupId>org.testcontainers</groupId>
