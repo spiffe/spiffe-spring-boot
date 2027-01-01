@@ -40,11 +40,9 @@ class SpiffeIdMatcherTest {
     @Test
     @DisplayName("any() is the explicit way to accept any ID")
     void any() {
-        assertThat(SpiffeIdMatcher.any().isAny()).isTrue();
         assertThat(SpiffeIdMatcher.any().matches(id("spiffe://a.org/x"))).isTrue();
         assertThat(SpiffeIdMatcher.any().matches(null)).isFalse();
         assertThat(SpiffeIdMatcher.any()).hasToString("any SPIFFE ID");
-        assertThat(SpiffeIdMatcher.of("spiffe://a.org").isAny()).isFalse();
     }
 
     @Test
@@ -63,7 +61,6 @@ class SpiffeIdMatcherTest {
     @Test
     @DisplayName("* matches any ID, alone or beside other patterns")
     void star() {
-        assertThat(SpiffeIdMatcher.of("*").isAny()).isTrue();
         assertThat(SpiffeIdMatcher.of("spiffe://a.org/x", "*").matches(SpiffeId.parse("spiffe://b.org/y"))).isTrue();
         assertThat(SpiffeIdMatcher.of("*").matches(null)).isFalse();
     }

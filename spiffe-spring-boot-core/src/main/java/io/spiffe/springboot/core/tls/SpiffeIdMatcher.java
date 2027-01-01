@@ -181,15 +181,6 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
     }
 
     /**
-     * Tells whether this matcher accepts every SPIFFE ID.
-     *
-     * @return {@code true} if the matcher has the {@code *} pattern, and so accepts any non-null ID
-     */
-    public boolean isAny() {
-        return resolve().patterns.contains(ANY_PATTERN);
-    }
-
-    /**
      * Tells whether the given SPIFFE ID is accepted; same as {@link #test(SpiffeId)}.
      *
      * @param id the SPIFFE ID to check; may be null
