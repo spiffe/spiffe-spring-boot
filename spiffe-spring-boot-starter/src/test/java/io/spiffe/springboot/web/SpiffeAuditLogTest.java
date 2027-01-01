@@ -54,6 +54,7 @@ class SpiffeAuditLogTest {
     @DisplayName("control characters in the path are replaced and a long path is truncated")
     void sanitizedPath() {
         assertThat(SpiffeAuditLog.sanitize("/a\r\nFAKE LINE\u007f")).isEqualTo("/a??FAKE LINE?");
+        assertThat(SpiffeAuditLog.sanitize("/a\u0085b\u2028c\u2029d")).isEqualTo("/a?b?c?d");
         assertThat(SpiffeAuditLog.sanitize("/" + "x".repeat(300))).hasSize(203).endsWith("...");
     }
 }
