@@ -41,11 +41,13 @@ import java.util.function.Supplier;
 @EnableConfigurationProperties(SpiffeProperties.class)
 public class SpiffeSslAutoConfiguration {
 
+    private static final String BUNDLE_NAME = "spiffe";
+
     /**
      * Creates the {@link SpiffeSslBundleRegistrar} for the default bundle and every named bundle, unless the
      * application defines its own.
      * <p>
-     * The default bundle is named {@code spiffe.ssl.bundle-name} and accepts the peers in
+     * The default bundle is named {@code spiffe} and accepts the peers in
      * {@code spiffe.ssl.allowed-ids}; each entry of {@code spiffe.ssl.bundles} adds a bundle with its own allow-list.
      * An empty allow-list accepts the workload's own trust domain only, not the federated ones; {@code *} accepts any
      * SPIFFE ID whose chain verifies against a trusted bundle. A named bundle that reuses the default bundle's name
@@ -65,7 +67,7 @@ public class SpiffeSslAutoConfiguration {
         List<String> ownTrustDomain = List.of(source.spiffeId().getTrustDomain().toIdString());
         Map<String, SpiffeIdMatcher> bundles = new LinkedHashMap<>();
         // The matchers read the properties on every handshake, so the lists follow them when they are bound again.
-        bundles.put(ssl.getBundleName(), SpiffeIdMatcher.refreshing(orElse(ssl::getAllowedIds, ownTrustDomain)));
+        bundles.put(BUNDLE_NAME, SpiffeIdMatcher.refreshing(orElse(ssl::getAllowedIds, ownTrustDomain)));
         ssl.getBundles().forEach((name, bundle) -> {
             List<String> registered = List.copyOf(bundle.getAllowedIds());
             bundles.put(name, SpiffeIdMatcher.refreshing(orElse(() -> {

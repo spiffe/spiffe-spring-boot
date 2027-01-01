@@ -52,15 +52,14 @@ class SpiffeFailureAnalyzersTest {
     }
 
     @Test
-    @DisplayName("a renamed bundle and a bundle under spiffe.ssl.bundles are recognised; any other bundle is left alone")
+    @DisplayName("the spiffe bundle and a bundle under spiffe.ssl.bundles are recognised; any other is left alone")
     void whichBundles() {
-        MockEnvironment environment = new MockEnvironment().withProperty("spiffe.ssl.bundle-name", "mesh")
+        MockEnvironment environment = new MockEnvironment()
                 .withProperty("spiffe.ssl.bundles.billing.allowed-ids", "spiffe://example.org/billing");
         SpiffeSslBundleFailureAnalyzer analyzer = new SpiffeSslBundleFailureAnalyzer(environment);
 
-        assertThat(analyzer.analyze(new NoSuchSslBundleException("mesh", "not found"))).isNotNull();
+        assertThat(analyzer.analyze(new NoSuchSslBundleException("spiffe", "not found"))).isNotNull();
         assertThat(analyzer.analyze(new NoSuchSslBundleException("billing", "not found"))).isNotNull();
-        assertThat(analyzer.analyze(new NoSuchSslBundleException("spiffe", "not found"))).isNull();
         assertThat(analyzer.analyze(new NoSuchSslBundleException("corporate", "not found"))).isNull();
     }
 

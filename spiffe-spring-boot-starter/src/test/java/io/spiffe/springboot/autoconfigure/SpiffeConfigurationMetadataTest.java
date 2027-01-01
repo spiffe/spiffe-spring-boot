@@ -26,6 +26,6 @@ class SpiffeConfigurationMetadataTest {
         assertThat(json).contains(WorkloadApiAddress.KNOWN_SOCKETS.stream().map(s -> "\"" + s + "\"").toList())
                 .contains("\"management.health.spiffe.enabled\"", "\"management.info.spiffe.enabled\"",
                         "\"server.ssl.bundle\"", "\"spring.http.clients.ssl.bundle\"",
-                        "\"spiffe.jwt.client.fetch-timeout\"");
+                        "\"spiffe.jwt.client.refresh-margin\"");
     }
 }

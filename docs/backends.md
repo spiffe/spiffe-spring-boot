@@ -22,7 +22,7 @@ Run the SPIRE agent on each node and register your workloads with the SPIRE serv
 
 Anywhere else, set `SPIFFE_ENDPOINT_SOCKET` (the standard SPIFFE variable) or `spiffe.workload-api.socket`. That includes SPIRE's own default, `/tmp/spire-agent/public/api.sock`: the starter does not look there, because until the agent has created that path, any local user can, and pose as the agent.
 
-If the agent issues several SVIDs to the same workload, pick one with `spiffe.workload-api.svid-hint`. If none of the agent's SVIDs has that hint, startup fails after `spiffe.workload-api.init-timeout` with the hints the agent sent. If a later update has no SVID with that hint, the current one stays in use and the update's trust bundles still apply. If the agent restarts, the starter reconnects with exponential backoff up to `spiffe.workload-api.max-backoff`, and the last good SVID stays in use meanwhile.
+If the agent issues several SVIDs to the same workload, pick one with `spiffe.workload-api.svid-hint`. If none of the agent's SVIDs has that hint, startup fails after `spiffe.workload-api.init-timeout` with the hints the agent sent. If a later update has no SVID with that hint, the current one stays in use and the update's trust bundles still apply. If the agent restarts, the starter reconnects with exponential backoff up to 30 seconds, and the last good SVID stays in use meanwhile.
 
 ## Other Workload API implementations { #other-agents }
 

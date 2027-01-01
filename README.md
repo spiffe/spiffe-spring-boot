@@ -152,35 +152,18 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 
 ## Configuration reference
 
+The properties most applications set:
+
 | Property | Default | Meaning |
 |---|---|---|
-| `spiffe.enabled` | `true` | Master switch |
 | `spiffe.workload-api.socket` | — | `unix:///path` or `tcp://ip:port`; otherwise `SPIFFE_ENDPOINT_SOCKET`, then the known paths |
-| `spiffe.workload-api.known-sockets` | the paths listed above | Paths probed in order |
-| `spiffe.workload-api.required` | — | `true`: fail startup without an agent. `false`: always start. Unset: fail only when an allow-list, a rule or a JWT audience is configured |
-| `spiffe.workload-api.init-timeout` | `30s` | How long startup waits for the first SVID (when required, socket wait included) before failing with an actionable message |
-| `spiffe.workload-api.svid-hint` | — | Pick an SVID by hint when the agent issues several |
-| `spiffe.workload-api.max-backoff` | `30s` | Reconnect backoff ceiling when the agent restarts |
-| `spiffe.ssl.enabled` | `true` | Register the SSL bundles |
-| `spiffe.ssl.bundle-name` | `spiffe` | Name of the default bundle |
-| `spiffe.ssl.allowed-ids` | the workload's trust domain | Peer allow-list enforced by the default bundle's trust manager; `*` accepts federated trust domains too |
-| `spiffe.ssl.bundles.<name>.allowed-ids` | the workload's trust domain | Extra bundles, one allow-list each |
-| `spiffe.mtls.server.allowed-ids` | — (off) | Caller allow-list enforced by the web filter |
-| `spiffe.mtls.server.mode` | `enforce` | `audit` lets through what the allow-list would refuse and logs it, once a minute per caller, to try an allow-list before enforcing it |
-| `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Caller allow-list per path and method, tried in order before `allowed-ids` |
-| `spiffe.mtls.server.unmatched-requests` | `deny` | `deny` or `allow` a request that no rule matches, with rules and no `allowed-ids` |
-| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Paths the filter never blocks, with `spring.mvc.servlet.path` if set. The default follows `management.endpoints.web.base-path` (`/actuator`) and `management.endpoints.web.path-mapping.health`, and adds `/livez` and `/readyz` when `management.endpoint.health.probes.add-additional-paths=true` |
-| `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
-| `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |
-| `spiffe.jwt.client.auto-apply` | `false` | Add JWT-SVIDs to every Boot-built RestClient, RestTemplate and WebClient, for the hosts in `spiffe.jwt.client.audiences` |
-| `spiffe.jwt.client.allow-plain-http` | `false` | Send JWT-SVIDs over plain HTTP too; otherwise such a call fails |
-| `spiffe.jwt.client.refresh-margin` | `1m` | Renew a cached JWT-SVID this long before expiry (it is also renewed at half-life, in the background) |
-| `spiffe.jwt.client.cache-size` | `256` | How many audience sets keep a cached JWT-SVID; the least recently used is evicted |
-| `spiffe.jwt.resource-server.audiences` | — | Activates `SpiffeJwtDecoder` |
-| `spiffe.jwt.resource-server.allowed-ids` | the workload's trust domain | Accepted caller SPIFFE IDs (exact, `prefix/*`, `spiffe://trust-domain`, or `*`) |
-| `spiffe.jwt.resource-server.coexist` | `true` | Keep the application's other `JwtDecoder` for tokens that are not JWT-SVIDs. `false` accepts JWT-SVIDs only |
-| `spiffe.health.min-remaining-ratio` | `0.2` | Health goes DOWN when less than this share of the SVID's lifetime is left |
-| `spiffe.health.min-remaining` | — | A fixed threshold instead of the ratio |
+| `spiffe.ssl.allowed-ids` | the workload's trust domain | Peers the `spiffe` bundle accepts at the TLS handshake |
+| `spiffe.mtls.server.allowed-ids` | — (off) | Callers the peer filter allows, per request |
+| `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Callers allowed per path and method, tried in order before `allowed-ids` |
+| `spiffe.jwt.client.audiences.<host>` | — | Audience of the JWT-SVIDs sent to a host |
+| `spiffe.jwt.resource-server.audiences` | — | Audiences this application accepts; activates `SpiffeJwtDecoder` |
+
+Every property, with its default, is on the [properties page](https://spiffe.github.io/spiffe-spring-boot/properties.html), generated from the starter's configuration metadata.
 
 ID patterns accept four forms everywhere:
 - an exact ID: `spiffe://td/ns/a/sa/b`
