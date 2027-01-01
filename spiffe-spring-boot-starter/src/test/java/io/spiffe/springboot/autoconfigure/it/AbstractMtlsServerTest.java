@@ -131,11 +131,14 @@ abstract class AbstractMtlsServerTest {
                     }
                     return handshakes;
                 }, runnable -> new Thread(runnable, "attacker").start())).toList();
-        for (int i = 0; i < 50; i++) {
-            this.serverIdentity.rotate();
-            Thread.sleep(20);
+        try {
+            for (int i = 0; i < 50; i++) {
+                this.serverIdentity.rotate();
+                Thread.sleep(20);
+            }
+        } finally {
+            rotating.set(false);
         }
-        rotating.set(false);
 
         assertThat(attackers).allSatisfy(attacker -> assertThat(attacker.get(30, TimeUnit.SECONDS)).isZero());
     }

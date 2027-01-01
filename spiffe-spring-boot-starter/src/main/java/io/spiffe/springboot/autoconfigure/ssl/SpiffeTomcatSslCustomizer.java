@@ -28,6 +28,7 @@ final class SpiffeTomcatSslCustomizer implements WebServerFactoryCustomizer<Tomc
     private final String bootVersion;
 
     SpiffeTomcatSslCustomizer(SslBundles bundles) {
+        // The spring-boot jar's version: a build pinning spring-boot-tomcat apart from the BOM is not detected.
         this(bundles, SpringBootVersion.getVersion());
     }
 
@@ -58,10 +59,8 @@ final class SpiffeTomcatSslCustomizer implements WebServerFactoryCustomizer<Tomc
         if (!(bundle instanceof SpiffeSslBundle)) {
             return;
         }
-        if (LOSES_CONTEXT.matcher(this.bootVersion).matches()) {
-            throw new IllegalStateException("Tomcat cannot serve the SPIFFE bundle \"" + bundleName + "\" on Spring"
-                    + " Boot " + this.bootVersion + ", which drops the bundle's SSL context on every SVID rotation, and"
-                    + " spiffe.ssl.allowed-ids with it; use Spring Boot 4.0.9, 4.1.2 or later");
+        if (losesSslContext(this.bootVersion)) {
+            throw new SpiffeTomcatBootVersionException(bundleName, this.bootVersion);
         }
         // The managers read the live snapshot, so this one context stays current across rotations and bundle reloads.
         SpiffeTomcatSslContext context = new SpiffeTomcatSslContext(bundle);
@@ -70,5 +69,10 @@ final class SpiffeTomcatSslCustomizer implements WebServerFactoryCustomizer<Tomc
                 config.getCertificates().forEach(certificate -> certificate.setSslContext(context));
             }
         }
+    }
+
+    /** Returns whether {@code bootVersion} reconfigures Tomcat in a way that drops the SPIFFE SSL context. */
+    static boolean losesSslContext(String bootVersion) {
+        return LOSES_CONTEXT.matcher(bootVersion).matches();
     }
 }
