@@ -68,7 +68,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * Sets the paths that skip enforcement; none by default.
      *
      * @param excludePaths Ant-style path patterns that skip enforcement, matched against the request path without the
-     *                     context path but with the servlet path, such as {@code /api/actuator/**}
+     *                     context path but with the servlet path, such as {@code /api/actuator/health/**}
      * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
      */
     public void setExcludePaths(List<String> excludePaths) {
@@ -132,6 +132,6 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        response.sendError(refusal.status(), refusal.reason());
+        response.sendError(refusal.status());
     }
 }

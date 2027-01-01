@@ -6,10 +6,13 @@ import io.spiffe.springboot.test.TestIdentitySource;
 import io.spiffe.springboot.test.TestPki;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,8 +36,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(classes = SpiffeResourceServerIntegrationTest.App.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = { "spring.main.web-application-type=servlet", "spiffe.jwt.resource-server.audiences=orders",
+        properties = { "spring.main.web-application-type=servlet",
+                "spiffe.jwt.resource-server.audiences=orders,invoices",
+                "server.error.include-message=always", "spring.web.error.include-message=always",
+                "logging.level.io.spiffe.springboot.jwt=debug",
                 "spiffe.jwt.resource-server.allowed-ids=spiffe://example.org/ns/demo/*" })
+@ExtendWith(OutputCaptureExtension.class)
 class SpiffeResourceServerIntegrationTest {
 
     @LocalServerPort
@@ -47,11 +54,15 @@ class SpiffeResourceServerIntegrationTest {
     JwtDecoder decoder;
 
     private int call(String token) throws Exception {
+        return send(token).statusCode();
+    }
+
+    private HttpResponse<String> send(String token) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + this.port + "/api/whoami"));
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
         }
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
@@ -76,6 +87,45 @@ class SpiffeResourceServerIntegrationTest {
         assertThat(call(new JwtMinter("example.org").mint("spiffe://example.org/ns/demo/sa/bob", List.of("orders"),
                 Duration.ofMinutes(5)))).isEqualTo(401);
         assertThat(call(null)).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("a refused token's response names no accepted audience, allowed ID or reason, and a DEBUG log does")
+    void refusalRevealsNothing(CapturedOutput output) throws Exception {
+        for (String token : refusedTokens(this.identity.minter())) {
+            HttpResponse<String> response = send(token);
+            assertThat(response.statusCode()).isEqualTo(401);
+            assertRevealsNothing(response.headers().firstValue("WWW-Authenticate").orElseThrow(), response.body());
+        }
+        assertLoggedAtDebug(output);
+    }
+
+    /** Tokens refused for each reason: allow-list, audience, expiry, signer, trust domain, format. */
+    static List<String> refusedTokens(JwtMinter minter) {
+        String bob = "spiffe://example.org/ns/demo/sa/bob";
+        return List.of(
+                minter.mint("spiffe://example.org/ns/prod/sa/bob", List.of("orders"), Duration.ofMinutes(5)),
+                minter.mint(bob, List.of("billing"), Duration.ofMinutes(5)),
+                minter.mint(bob, List.of("orders"), Duration.ofMinutes(-5)),
+                new JwtMinter("example.org").mint(bob, List.of("billing\nforged log line"), Duration.ofMinutes(5)),
+                new JwtMinter("example.org").mint(bob, List.of("billing\u0085nel line"), Duration.ofMinutes(5)),
+                new JwtMinter("example.org").mint(bob, List.of("billing\u2028ls line", "billing\u2029ps line"),
+                        Duration.ofMinutes(5)),
+                new JwtMinter("other.org").mint("spiffe://other.org/bob", List.of("orders"), Duration.ofMinutes(5)),
+                "not-a-jwt");
+    }
+
+    static void assertRevealsNothing(String wwwAuthenticate, String body) {
+        assertThat(wwwAuthenticate).contains("error_description=\"invalid JWT-SVID\"")
+                .doesNotContain("spiffe:", "example.org", "ns/demo", "orders", "invoices", "billing");
+        assertThat(body).doesNotContain("spiffe:", "example.org", "ns/demo", "orders", "invoices", "billing");
+    }
+
+    static void assertLoggedAtDebug(CapturedOutput output) {
+        assertThat(output).contains("SPIFFE ID spiffe://example.org/ns/prod/sa/bob is not allowed")
+                .contains("[invoices, orders]", "(audience=[billing?nel line])", "[billing?ls line, billing?ps line]")
+                .doesNotContain("spiffe://example.org/ns/demo/*", "\nforged log line", "\u0085nel line",
+                        "\u2028ls line", "\u2029ps line");
     }
 
     @Test

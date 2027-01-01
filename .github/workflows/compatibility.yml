@@ -1,5 +1,5 @@
-# Reruns every test with the parent set to the first and to the latest release of each older Spring Boot 4 line, so
-# the range the README states is the range that is tested. Daily and on demand, not on every push, to spare Maven Central.
+# Reruns every test with the parent set to the lowest supported and to the latest release of each older Spring Boot 4 line,
+# so the range the README states is the range that is tested. Daily and on demand, not on every push, to spare Maven Central.
 name: Compatibility
 on:
   schedule:
@@ -28,11 +28,11 @@ jobs:
       matrix:
         include:
           # A two-part version means the latest patch of that line, looked up at run time.
-          - boot: '4.0.0'
+          - boot: '4.0.9'
             args: -Pboot-4.0
           - boot: '4.0'
             args: -Pboot-4.0
-          - boot: '4.1.0'
+          - boot: '4.1.2'
           - boot: '4.1'
     steps:
       - uses: actions/checkout@v7

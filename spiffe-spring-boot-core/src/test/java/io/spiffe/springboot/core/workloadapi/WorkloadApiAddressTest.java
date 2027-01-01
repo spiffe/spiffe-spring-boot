@@ -47,11 +47,30 @@ class WorkloadApiAddressTest {
     }
 
     @Test
+    @DisplayName("SPIFFE_ENDPOINT_SOCKET must carry a unix or tcp scheme, as the Workload Endpoint spec requires")
+    void envNeedsScheme() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> WorkloadApiAddress.resolve(null, "/run/agent.sock", List.of(), p -> true))
+                .withMessageContaining("SPIFFE_ENDPOINT_SOCKET");
+        assertThat(WorkloadApiAddress.resolve(null, " unix:/run/agent.sock ", List.of(), p -> true)).get()
+                .hasToString("unix:/run/agent.sock");
+        assertThat(WorkloadApiAddress.resolve("/run/agent.sock", null, List.of(), p -> true)).get()
+                .hasToString("unix:///run/agent.sock");
+    }
+
+    @Test
     @DisplayName("probes well-known SPIRE sockets in order and finds nothing when none exist")
     void probesKnownSockets() {
         assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS,
                 p -> p.equals(Path.of("/spiffe-workload-api/spire-agent.sock")))).get()
                 .extracting(address -> address.uri().getPath()).isEqualTo("/spiffe-workload-api/spire-agent.sock");
         assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS, p -> false)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("never probes /tmp, where any local user could put a socket and pose as the agent")
+    void ignoresSharedDirectories() {
+        assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS,
+                p -> p.startsWith("/tmp") || p.startsWith("/var/tmp"))).isEmpty();
     }
 }

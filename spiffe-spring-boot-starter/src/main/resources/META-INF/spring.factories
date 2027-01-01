@@ -1,4 +1,5 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
 io.spiffe.springboot.autoconfigure.SpiffeIdentityRequiredFailureAnalyzer,\
 io.spiffe.springboot.autoconfigure.diagnostics.SpiffeIdentityFailureAnalyzer,\
-io.spiffe.springboot.autoconfigure.diagnostics.SpiffeSslBundleFailureAnalyzer
+io.spiffe.springboot.autoconfigure.diagnostics.SpiffeSslBundleFailureAnalyzer,\
+io.spiffe.springboot.autoconfigure.ssl.SpiffeTomcatBootVersionFailureAnalyzer

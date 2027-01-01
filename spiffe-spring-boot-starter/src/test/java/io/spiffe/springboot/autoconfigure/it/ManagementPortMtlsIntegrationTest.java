@@ -8,7 +8,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +66,68 @@ class ManagementPortMtlsIntegrationTest {
             MtlsClientAccess dave = client(AbstractMtlsServerTest.DAVE);
             assertThatThrownBy(() -> dave.get(url)).isInstanceOf(Exception.class);
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "tomcat, servlet", "jetty, servlet", "netty, reactive" })
+    @DisplayName("spiffe.mtls.server.allowed-ids and rules apply on a separate management port, health excepted")
+    void peerFilterAppliesOnTheManagementPort(String server, String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=" + type, "--server.port=0", "--management.server.port=0",
+                "--management.server.base-path=/manage", "--management.endpoints.web.exposure.include=*",
+                "--management.server.ssl.bundle=spiffe", "--management.server.ssl.client-auth=want",
+                "--spiffe.mtls.server.allowed-ids=" + AbstractMtlsServerTest.BOB,
+                "--spiffe.mtls.server.rules[0].paths=/actuator/metrics/**",
+                "--spiffe.mtls.server.rules[0].allowed-ids=" + AbstractMtlsServerTest.DAVE, "--" + excludes(server))) {
+            String actuator = "https://localhost:" + context.getEnvironment().getProperty("local.management.port")
+                    + "/manage/actuator";
+            MtlsClientAccess bob = client(AbstractMtlsServerTest.BOB);
+            MtlsClientAccess dave = client(AbstractMtlsServerTest.DAVE);
+
+            assertThat(bob.getWithoutCertificate(actuator + "/health").status()).isEqualTo(200);
+            for (String path : List.of("/env", "/metrics", "/health/..;/env", "/health/%2e%2e/env")) {
+                assertThat(bob.getWithoutCertificate(actuator + path).status()).as(path).isIn(400, 401);
+            }
+            assertThat(bob.get(actuator + "/env").status()).isEqualTo(200);
+            assertThat(dave.get(actuator + "/env").status()).isEqualTo(403);
+            assertThat(dave.get(actuator + "/metrics").status()).isEqualTo(200);
+            assertThat(bob.get(actuator + "/metrics").status()).isEqualTo(403);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "tomcat, servlet", "netty, reactive" })
+    @DisplayName("a plain HTTP management port refuses everything but health, as no caller has an X.509-SVID there")
+    void plainManagementPort(String server, String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=" + type, "--server.port=0", "--management.server.port=0",
+                "--management.endpoints.web.exposure.include=*",
+                "--spiffe.mtls.server.allowed-ids=" + AbstractMtlsServerTest.BOB, "--" + excludes(server))) {
+            String actuator = "http://localhost:" + context.getEnvironment().getProperty("local.management.port")
+                    + "/actuator";
+            assertThat(plainStatus(actuator + "/health")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/env")).isEqualTo(401);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "tomcat, servlet", "netty, reactive" })
+    @DisplayName("with an Actuator base path of /, the probes on a separate management port answer without an SVID")
+    void rootBasePathOnManagementPort(String server, String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=" + type, "--server.port=0", "--management.server.port=0",
+                "--management.endpoints.web.base-path=/", "--management.endpoints.web.exposure.include=*",
+                "--spiffe.mtls.server.allowed-ids=" + AbstractMtlsServerTest.BOB, "--" + excludes(server))) {
+            String actuator = "http://localhost:" + context.getEnvironment().getProperty("local.management.port");
+            assertThat(plainStatus(actuator + "/health")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/health/liveness")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/env")).isEqualTo(401);
+        }
+    }
+
+    private static int plainStatus(String url) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(url)).build(),
+                HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     private static MtlsClientAccess client(String spiffeId) {

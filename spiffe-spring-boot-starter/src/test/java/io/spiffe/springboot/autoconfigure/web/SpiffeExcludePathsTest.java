@@ -17,10 +17,10 @@ class SpiffeExcludePathsTest {
     private final SpiffeProperties.Mtls.Server server = new SpiffeProperties().getMtls().getServer();
 
     @Test
-    @DisplayName("by default the Actuator endpoints and the error page are excluded")
+    @DisplayName("by default only the Actuator health endpoints are excluded")
     void defaults() {
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), ""))
-                .containsExactly("/actuator/**", "/error");
+                .containsExactly("/actuator/health/**");
     }
 
     @Test
@@ -28,14 +28,32 @@ class SpiffeExcludePathsTest {
     void customBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/manage/");
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, ""))
-                .containsExactly("/manage/**", "/error");
+                .containsExactly("/manage/health/**");
     }
 
     @Test
-    @DisplayName("an Actuator base path of / excludes nothing but the error page, never the whole application")
+    @DisplayName("an Actuator base path of / excludes /health, where Actuator serves it, not the whole application")
     void rootBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, "")).containsExactly("/error");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, "")).containsExactly("/health/**");
+    }
+
+    @Test
+    @DisplayName("a remapped health endpoint is followed")
+    void remappedHealth() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("management.endpoints.web.path-mapping.health", "/status/");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, ""))
+                .containsExactly("/actuator/status/**");
+    }
+
+    @Test
+    @DisplayName("the /livez and /readyz paths are excluded only when Actuator adds them on the main port")
+    void additionalProbePaths() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("management.endpoint.health.probes.add-additional-paths", "true");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, ""))
+                .containsExactly("/actuator/health/**", "/livez", "/readyz");
     }
 
     @Test
@@ -49,18 +67,12 @@ class SpiffeExcludePathsTest {
     }
 
     @Test
-    @DisplayName("the error page follows server.error.path")
-    void errorPath() {
-        MockEnvironment environment = new MockEnvironment().withProperty("server.error.path", "/oops");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, ""))
-                .containsExactly("/actuator/**", "/oops");
-    }
-
-    @Test
     @DisplayName("the default is below Spring MVC's servlet path, and configured paths are taken as written")
     void servletPath() {
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), "/api"))
-                .containsExactly("/api/actuator/**", "/api/error");
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("management.endpoint.health.probes.add-additional-paths", "true");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, "/api"))
+                .containsExactly("/api/actuator/health/**", "/api/livez", "/api/readyz");
         this.server.setExcludePaths(List.of("/api/public/**"));
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), "/api"))
                 .containsExactly("/api/public/**");

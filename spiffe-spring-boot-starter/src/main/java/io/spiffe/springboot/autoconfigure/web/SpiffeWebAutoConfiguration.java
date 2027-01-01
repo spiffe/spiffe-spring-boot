@@ -24,7 +24,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.util.ClassUtils;
-import org.springframework.util.StringUtils;
 import org.springframework.web.server.WebFilter;
 
 import java.util.ArrayList;
@@ -42,8 +41,8 @@ import java.util.stream.Stream;
  * source.
  * Both filters ask the {@link SpiffeAuthorizationPolicy} bean, by default a {@code SpiffeRuleAuthorizationPolicy} built
  * from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}. They use
- * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to everything under the
- * Actuator base path ({@code management.endpoints.web.base-path}) and the error page ({@code server.error.path}).
+ * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to the Actuator
+ * health endpoints.
  */
 @AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnBean(SpiffeIdentitySource.class)
@@ -124,24 +123,38 @@ public class SpiffeWebAutoConfiguration {
     }
 
     /**
-     * The configured exclude paths, or by default everything under the Actuator base path, and the error page
-     * ({@code server.error.path}, {@code /error} by default), both below Spring MVC's servlet path.
+     * The configured exclude paths, or by default the Actuator health endpoints, below Spring MVC's servlet path.
      * <p>
-     * An Actuator base path of {@code /} adds no pattern: it would exclude the whole application.
+     * They follow {@code management.endpoints.web.base-path} and {@code management.endpoints.web.path-mapping.health},
+     * and add {@code /livez} and {@code /readyz} when
+     * {@code management.endpoint.health.probes.add-additional-paths=true}.
      */
     static List<String> excludePaths(SpiffeProperties.Mtls.Server server, Environment environment,
             String servletPath) {
         if (server.getExcludePaths() != null) {
             return server.getExcludePaths();
         }
+        String health = trimSlashes(environment.getProperty("management.endpoints.web.path-mapping.health", "health"));
+        String base = trimSlashes(environment.getProperty("management.endpoints.web.base-path", "/actuator"));
         List<String> paths = new ArrayList<>();
-        String base = withoutTrailingSlash(environment.getProperty("management.endpoints.web.base-path", "/actuator"));
-        if (!base.isEmpty()) {
-            paths.add(servletPath + (base.startsWith("/") ? base : "/" + base) + "/**");
+        paths.add(servletPath + (base.isEmpty() ? "" : "/" + base) + "/" + (health.isEmpty() ? "health" : health)
+                + "/**");
+        if (environment.getProperty("management.endpoint.health.probes.add-additional-paths", Boolean.class, false)) {
+            paths.add(servletPath + "/livez");
+            paths.add(servletPath + "/readyz");
         }
-        String error = environment.getProperty("server.error.path", "/error").strip();
-        paths.add(servletPath + (error.startsWith("/") ? error : "/" + error));
         return paths;
+    }
+
+    private static String trimSlashes(String value) {
+        String trimmed = value.strip();
+        while (trimmed.startsWith("/")) {
+            trimmed = trimmed.substring(1);
+        }
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 
     /** The prefix of Spring MVC's {@code DispatcherServlet}, empty without Spring MVC or in a reactive application. */
@@ -160,10 +173,6 @@ public class SpiffeWebAutoConfiguration {
         }
         return paths.stream().flatMap(path -> path.startsWith(servletPath + "/")
                 ? Stream.of(path, path.substring(servletPath.length())) : Stream.of(path)).toList();
-    }
-
-    private static String withoutTrailingSlash(String path) {
-        return StringUtils.trimTrailingCharacter(path.strip(), '/');
     }
 
     /** Loaded only when Spring Boot's Spring MVC module is present. */

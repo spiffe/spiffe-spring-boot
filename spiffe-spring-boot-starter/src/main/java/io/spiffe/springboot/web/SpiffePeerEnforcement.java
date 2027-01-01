@@ -1,6 +1,8 @@
 package io.spiffe.springboot.web;
 
 import io.spiffe.spiffeid.SpiffeId;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 
 import java.util.List;
 import java.util.Objects;
@@ -8,6 +10,8 @@ import java.util.Optional;
 
 /** The settings and the decision shared by the servlet and the reactive peer filters. */
 final class SpiffePeerEnforcement {
+
+    private static final Log log = LogFactory.getLog(SpiffePeerEnforcement.class);
 
     private final SpiffeAuthorizationPolicy policy;
 
@@ -54,10 +58,14 @@ final class SpiffePeerEnforcement {
             this.audit.refused(method, fullPath, Optional.ofNullable(peer), status, reason);
             return null;
         }
-        return new Refusal(status, reason);
+        if (log.isDebugEnabled()) {
+            log.debug("Refused " + method + " " + SpiffeAuditLog.sanitize(fullPath) + " (" + status + ", "
+                    + SpiffeAuditLog.sanitize(reason) + ")");
+        }
+        return new Refusal(status);
     }
 
-    /** The HTTP status and the reason a refused request is answered with. */
-    record Refusal(int status, String reason) {
+    /** The HTTP status a refused request is answered with; the reason is for the logs and the listeners only. */
+    record Refusal(int status) {
     }
 }

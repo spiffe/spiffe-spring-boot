@@ -15,7 +15,6 @@
     {
       "name": "spiffe.workload-api.known-sockets",
       "defaultValue": [
-        "/tmp/spire-agent/public/api.sock",
         "/run/spire/sockets/agent.sock",
         "/run/spire/agent-sockets/api.sock",
         "/spiffe-workload-api/spire-agent.sock"

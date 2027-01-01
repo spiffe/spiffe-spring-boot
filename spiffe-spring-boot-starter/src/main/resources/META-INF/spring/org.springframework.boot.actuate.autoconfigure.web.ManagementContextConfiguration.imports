@@ -1,1 +1,2 @@
 io.spiffe.springboot.autoconfigure.ssl.SpiffeManagementSslConfiguration
+io.spiffe.springboot.autoconfigure.web.SpiffeManagementWebConfiguration

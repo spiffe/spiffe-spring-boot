@@ -93,9 +93,10 @@ spiffe:
       allowed-ids:
         - spiffe://example.org/ns/shop/sa/frontend
         - spiffe://example.org/ns/ops/*
-      exclude-paths: /actuator/**,/error     # the default, which follows management.endpoints.web.base-path
+      exclude-paths: /actuator/health/**     # the default, which follows the Actuator base path and health mapping
 ```
 
+- Only the Actuator health endpoints are exempt. To let a caller such as Prometheus read the others, give it a [rule](#authorization-rules).
 - No client certificate: `401 Unauthorized`.
 - A SPIFFE ID that is not allowed: `403 Forbidden`.
 - An empty list enforces nothing unless [rules](#authorization-rules) are set; the filter still records the caller for [`@SpiffePeer`](#spiffe-peer).
@@ -110,7 +111,7 @@ SPIFFE audit: GET /orders would be refused (403, SPIFFE ID spiffe://example.org/
 
 Deploy with `audit`, read the log until it only shows callers you mean to refuse, then switch back to `enforce` (the default). Audit mode applies to this filter only: `spiffe.ssl.allowed-ids` is always enforced during the TLS handshake.
 
-Exclude paths only apply to canonical request paths. A path with `.` or `..` segments, `;` parameters, `%` escapes, `//` or `\` is always enforced, so `/actuator/..;/admin` cannot slip past `/actuator/**`.
+Exclude paths only apply to canonical request paths. A path with `.` or `..` segments, `;` parameters, `%` escapes, `//` or `\` is always enforced, so `/actuator/health/..;/env` cannot slip past `/actuator/health/**`.
 
 ### ID patterns
 
@@ -133,7 +134,7 @@ An empty list never means "any ID" by accident; what it means depends on the pro
 | `spiffe.jwt.resource-server.allowed-ids` | the workload's own trust domain only |
 | `spiffe.mtls.server.allowed-ids` | no HTTP check without `spiffe.mtls.server.rules`; with rules, [`unmatched-requests`](#authorization-rules) decides |
 
-Write `*` to accept federated trust domains too, as java-spiffe makes accepting any ID an explicit choice. A rule in `spiffe.mtls.server.rules`, `SpiffeAuthorizationManagers.hasSpiffeId()` and `@spiffe.hasId()` need at least one pattern.
+Write `*` to accept federated trust domains too, as java-spiffe makes accepting any ID an explicit choice. A rule in `spiffe.mtls.server.rules`, `SpiffeAuthorizationManagers.hasSpiffeId()` and `@spiffeAuthz.hasId(...)` need at least one pattern.
 
 Patterns are checked at startup: an invalid one fails the application rather than silently matching nothing.
 
@@ -163,7 +164,7 @@ spiffe:
 
 Write paths as in your controllers' mappings: in the same syntax, and without the context path, `spring.mvc.servlet.path` or `spring.webflux.base-path`. With `spring.mvc.servlet.path=/api`, a rule for `/admin/**` covers `/api/admin/users`, and so does one for `/api/admin/**`. The servlet path is the one Spring Boot knows the `DispatcherServlet` by: `spring.mvc.servlet.path`, or a `DispatcherServletRegistrationBean` of your own. Another servlet's paths keep their prefix, such as `/h2-console/**`. A request that writes the servlet path in another way, such as `/%61pi/admin/users` or `/api;v=1/admin/users`, gets a `400 Bad Request`.
 
-`exclude-paths` are written with the servlet path, as in the URL without the context path: with `spring.mvc.servlet.path=/api`, `/api/public/**` excludes `/api/public/x`, and `/public/**` excludes nothing that Spring MVC serves. The default follows the servlet path (`/api/actuator/**`, `/api/error`).
+`exclude-paths` are written with the servlet path, as in the URL without the context path: with `spring.mvc.servlet.path=/api`, `/api/public/**` excludes `/api/public/x`, and `/public/**` excludes nothing that Spring MVC serves. The default follows the servlet path (`/api/actuator/health/**`).
 
 Paths are matched the way Spring MVC and WebFlux match a request to a handler: each segment is decoded and its `;parameters` dropped, so `/%61dmin/x` and `/admin;v=1/x` are under the `/admin/**` rule. A path that could still be read in two ways is refused for every caller while rules are in place: one with a `.` or `..` segment, `//`, a backslash, or an encoded `/`, `\`, `.` or `%`.
 
@@ -180,7 +181,7 @@ SpiffeAuthorizationPolicy policy(Entitlements entitlements) {
 }
 ```
 
-`request.peer()` is `null` when the caller presented no SVID. A refusal becomes a 401 for such a caller and a 403 for the others. `exclude-paths` still applies before the policy is asked. The policy runs on the request thread, so one that calls a remote service should cache its answers. `request.path()` is the path as the caller sent it, without the context path and the servlet path, not decoded: a policy that matches on it needs the same care as the rules above.
+`request.peer()` is `null` when the caller presented no SVID. A refusal becomes a 401 for such a caller and a 403 for the others; its reason goes to the [denial listeners](#metrics) and, at DEBUG, to the log, never to the caller. `exclude-paths` still applies before the policy is asked. The policy runs on the request thread, so one that calls a remote service should cache its answers. `request.path()` is the path as the caller sent it, without the context path and the servlet path, not decoded: a policy that matches on it needs the same care as the rules above.
 
 ### Changing the lists while the application runs { #refreshing-lists }
 
@@ -286,6 +287,10 @@ The audience of each token is resolved in this order:
 
 When no audience applies, the request goes out without a token. A request that already has an `Authorization` header keeps it.
 
+Tokens are only sent over HTTPS: a call to an `http://` URL that an audience applies to fails, and nothing is sent. If nobody else can read that connection, as with a proxy on the same host, set `spiffe.jwt.client.allow-plain-http=true`.
+
+The check applies to the request's URL; a redirect is followed, or not, by the HTTP client underneath. With the clients Spring Boot builds, a redirect from HTTPS to `http://` never carries the token: Apache HttpClient 5 (the default when it is on the classpath), the JDK `HttpClient` and `HttpURLConnection` return the redirect to the caller, and Jetty and Reactor Netty, the latter also behind `WebClient`, follow it without the `Authorization` header. A client you build yourself needs the same care.
+
 To pick audiences another way, define a `SpiffeJwtAudienceResolver` bean. It gets the request URI and the request attribute, and returns the audiences, the first one primary; an empty list sends no token:
 
 ```java
@@ -345,6 +350,8 @@ The [peer authorization filter](#peer-authorization) runs before Spring Security
 Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation on the event loop, where it never blocks: it only reads the JWT bundles the starter already holds.
 
 Clients reuse a JWT-SVID for half its lifetime, so the decoder verifies each token once: it keeps up to 1024 validated tokens and serves a repeated one until it expires, without checking its signature again. All of them are discarded as soon as the agent sends new JWT bundles, and refused tokens are never kept.
+
+The response to a refused token only says `invalid JWT-SVID`, so it reveals neither your audiences nor your allow-list. To see why tokens are refused, set `logging.level.io.spiffe.springboot.jwt=debug`.
 
 ### Alongside an identity provider { #jwt-coexistence }
 

@@ -26,18 +26,16 @@ Any SPIFFE Workload API implementation works.
 
 | Component | Versions |
 |---|---|
-| Spring Boot | 4.0, 4.1 and 4.2 (built against 4.2; CI tests the first and the latest release of 4.0 and 4.1 every day) |
+| Spring Boot | 4.0.9 or later, 4.1.2 or later, and 4.2 (built against 4.2; CI tests the lowest supported and the latest release of 4.0 and 4.1 every day) |
 | Java | 17 or later (CI tests 17, 21 and 25, on Linux and macOS) |
 | java-spiffe | 0.10.1 |
 | SPIFFE Workload API | any implementation; the integration tests run against SPIRE 1.16.0 |
 
 On Spring Boot 4.0, which does not manage gRPC versions, import `io.grpc:grpc-bom` in your `dependencyManagement` so
-that all gRPC modules share one version. Prefer Spring Boot 4.0.9, 4.1.2 or later (see the known limitations below).
+that all gRPC modules share one version.
 
 ## Known limitations
 
-- **Spring Boot before 4.0.9 and 4.1.2:** an embedded Tomcat loses the SPIFFE SSL context on every rotation until the
-  starter puts it back, a short window in which the allow-list is not applied at the handshake.
 - **Reactor Netty client:** `WebClient`'s default client builds its own SSL context from the bundle's managers, so it
   does not check the server again on a resumed TLS session
   ([details](https://spiffe.github.io/spiffe-spring-boot/faq.html#resumed-sessions)).
@@ -95,15 +93,18 @@ server:
 That is the whole integration. To accept only some callers, add an allow-list later
 ([authorizing callers](https://spiffe.github.io/spiffe-spring-boot/features.html#peer-authorization)). The starter finds the agent socket in this order:
 1. `spiffe.workload-api.socket`
-2. `SPIFFE_ENDPOINT_SOCKET`
+2. `SPIFFE_ENDPOINT_SOCKET`, a `unix:///path` or `tcp://ip:port` URI (a bare path is rejected, as the SPIFFE spec requires a scheme)
 3. the first well-known socket path that exists:
 
 | Path | Agent |
 |---|---|
-| `/tmp/spire-agent/public/api.sock` | SPIRE |
 | `/run/spire/sockets/agent.sock` | SPIRE |
 | `/run/spire/agent-sockets/api.sock` | SPIRE |
 | `/spiffe-workload-api/spire-agent.sock` | SPIRE (CSI driver) |
+
+SPIRE's own default, `/tmp/spire-agent/public/api.sock`, is not on the list: until the agent has created that path,
+any local user can, and pose as the agent. To use a socket there, set its address; when no socket is found and one
+exists there, the starter logs a warning saying so.
 
 If no agent is found, nothing is configured and the app starts exactly as it would without the starter, with two exceptions:
 - `spiffe.workload-api.required=true` makes the agent mandatory: startup waits for the socket and fails without it. Use it in production, and always with Spring AOT or a native image, where the decision would otherwise be taken at build time. Spring AOT is tested; a GraalVM native image is not, and the starter ships no native-image hints.
@@ -165,10 +166,11 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 | `spiffe.mtls.server.mode` | `enforce` | `audit` lets through what the allow-list would refuse and logs it, once a minute per caller, to try an allow-list before enforcing it |
 | `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Caller allow-list per path and method, tried in order before `allowed-ids` |
 | `spiffe.mtls.server.unmatched-requests` | — | `deny` or `allow` a request that no rule matches; required with rules and no `allowed-ids` |
-| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/**,<error path>` | Paths the filter never blocks, with `spring.mvc.servlet.path` if set. The default follows `management.endpoints.web.base-path` (`/actuator`) and `server.error.path` (`/error`) |
+| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Paths the filter never blocks, with `spring.mvc.servlet.path` if set. The default follows `management.endpoints.web.base-path` (`/actuator`) and `management.endpoints.web.path-mapping.health`, and adds `/livez` and `/readyz` when `management.endpoint.health.probes.add-additional-paths=true` |
 | `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |
 | `spiffe.jwt.client.auto-apply` | `false` | Add JWT-SVIDs to every Boot-built RestClient, RestTemplate and WebClient, for the hosts in `spiffe.jwt.client.audiences` |
+| `spiffe.jwt.client.allow-plain-http` | `false` | Send JWT-SVIDs over plain HTTP too; otherwise such a call fails |
 | `spiffe.jwt.client.refresh-margin` | `1m` | Renew a cached JWT-SVID this long before expiry (it is also renewed at half-life, in the background) |
 | `spiffe.jwt.client.cache-size` | `256` | How many audience sets keep a cached JWT-SVID; the least recently used is evicted |
 | `spiffe.jwt.resource-server.audiences` | — | Activates `SpiffeJwtDecoder` |

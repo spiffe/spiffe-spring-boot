@@ -418,7 +418,7 @@ public class SpiffeProperties {
             /** What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. */
             private SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
 
-            /** Path patterns that skip enforcement, such as probes served on the main port, with spring.mvc.servlet.path if set; defaults to the Actuator base path and the error page (server.error.path). */
+            /** Path patterns that skip enforcement, such as probes, with spring.mvc.servlet.path if set; defaults to the Actuator health endpoints. */
             private List<String> excludePaths;
 
             /**
@@ -585,10 +585,11 @@ public class SpiffeProperties {
              * Returns the path patterns that skip enforcement, such as probes served on the main port
              * ({@code spiffe.mtls.server.exclude-paths}).
              * <p>
-             * When unset, the web auto-configuration excludes everything under the Actuator base path
-             * ({@code management.endpoints.web.base-path}, {@code /actuator} by default) and the error page
-             * ({@code server.error.path}, {@code /error} by default), both below Spring MVC's servlet path. An Actuator
-             * base path of {@code /} excludes nothing, since it would cover the whole application.
+             * When unset, the web auto-configuration excludes the Actuator health endpoints only, below Spring MVC's
+             * servlet path: {@code /actuator/health/**}, following {@code management.endpoints.web.base-path}
+             * ({@code /health/**} for a base path of {@code /}) and {@code management.endpoints.web.path-mapping.health},
+             * plus {@code /livez} and {@code /readyz} when
+             * {@code management.endpoint.health.probes.add-additional-paths} is {@code true}.
              * <p>
              * The patterns are matched against the request path without the context path but with the servlet path,
              * such as {@code /api/public/**} under {@code spring.mvc.servlet.path=/api}.
@@ -654,6 +655,9 @@ public class SpiffeProperties {
 
             /** Add the bearer token to every RestClient, RestTemplate and WebClient built by Spring Boot, for the hosts in audiences. */
             private boolean autoApply = false;
+
+            /** Send JWT-SVIDs over plain HTTP too, where anyone on the path can read and reuse them. */
+            private boolean allowPlainHttp = false;
 
             /** Renew a cached JWT-SVID when it has less than this left. */
             private Duration refreshMargin = Duration.ofMinutes(1);
@@ -722,6 +726,25 @@ public class SpiffeProperties {
              */
             public void setAutoApply(boolean autoApply) {
                 this.autoApply = autoApply;
+            }
+
+            /**
+             * Returns whether a JWT-SVID may be sent without TLS ({@code spiffe.jwt.client.allow-plain-http}); defaults
+             * to {@code false}: such a request then fails.
+             *
+             * @return {@code true} if JWT-SVIDs are sent over plain HTTP too
+             */
+            public boolean isAllowPlainHttp() {
+                return this.allowPlainHttp;
+            }
+
+            /**
+             * Sets whether a JWT-SVID may be sent without TLS ({@code spiffe.jwt.client.allow-plain-http}).
+             *
+             * @param allowPlainHttp {@code true} to send JWT-SVIDs over plain HTTP too
+             */
+            public void setAllowPlainHttp(boolean allowPlainHttp) {
+                this.allowPlainHttp = allowPlainHttp;
             }
 
             /**
