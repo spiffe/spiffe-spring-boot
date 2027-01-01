@@ -79,7 +79,7 @@ public interface SpiffeAuthorizationPolicy {
     }
 
     /**
-     * A decision, with the reason of a refusal for the response and the logs.
+     * A decision, with the reason of a refusal for the logs and the denial listeners.
      *
      * @param allowed whether the request may proceed
      * @param reason  why it may not; {@code null} when allowed
@@ -100,7 +100,7 @@ public interface SpiffeAuthorizationPolicy {
         /**
          * Refuses the request.
          *
-         * @param reason why, in a few words; sent to the caller as the error message, so it must not reveal a secret
+         * @param reason why, in a few words; for the logs and the denial listeners, never sent to the caller
          * @return the decision
          */
         public static Decision deny(String reason) {

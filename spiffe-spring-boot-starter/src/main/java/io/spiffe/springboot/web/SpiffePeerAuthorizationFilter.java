@@ -97,6 +97,6 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        response.sendError(refusal.status(), refusal.reason());
+        response.sendError(refusal.status());
     }
 }

@@ -165,6 +165,7 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 | `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |
 | `spiffe.jwt.client.auto-apply` | `false` | Add JWT-SVIDs to every Boot-built RestClient, RestTemplate and WebClient, for the hosts in `spiffe.jwt.client.audiences` |
+| `spiffe.jwt.client.allow-plain-http` | `false` | Send JWT-SVIDs over plain HTTP too; otherwise such a call fails |
 | `spiffe.jwt.client.refresh-margin` | `1m` | Renew a cached JWT-SVID this long before expiry (it is also renewed at half-life, in the background) |
 | `spiffe.jwt.client.cache-size` | `256` | How many audience sets keep a cached JWT-SVID; the least recently used is evicted |
 | `spiffe.jwt.resource-server.audiences` | — | Activates `SpiffeJwtDecoder` |

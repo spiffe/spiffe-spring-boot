@@ -274,6 +274,15 @@ public abstract class AbstractSpiffeIdentitySource implements SpiffeIdentitySour
     }
 
     /**
+     * Tells whether an X.509 snapshot has been published, so {@link #snapshot()} returns one.
+     *
+     * @return {@code true} after the first {@link #publishX509(X509Snapshot)}
+     */
+    protected final boolean hasSnapshot() {
+        return this.snapshot.get() != null;
+    }
+
+    /**
      * Tells whether {@link #close()} has been called.
      *
      * @return {@code true} once the source is closed

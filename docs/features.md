@@ -174,7 +174,7 @@ SpiffeAuthorizationPolicy policy(Entitlements entitlements) {
 }
 ```
 
-`request.peer()` is `null` when the caller presented no SVID. A refusal becomes a 401 for such a caller and a 403 for the others. `exclude-paths` still applies before the policy is asked. The policy runs on the request thread, so one that calls a remote service should cache its answers. `request.path()` is the path as the caller sent it, not decoded: a policy that matches on it needs the same care as the rules above.
+`request.peer()` is `null` when the caller presented no SVID. A refusal becomes a 401 for such a caller and a 403 for the others; its reason goes to the [denial listeners](#metrics) and, at DEBUG, to the log, never to the caller. `exclude-paths` still applies before the policy is asked. The policy runs on the request thread, so one that calls a remote service should cache its answers. `request.path()` is the path as the caller sent it, not decoded: a policy that matches on it needs the same care as the rules above.
 
 ### Changing the lists while the application runs { #refreshing-lists }
 
@@ -280,6 +280,8 @@ The audience of each token is resolved in this order:
 
 When no audience applies, the request goes out without a token. A request that already has an `Authorization` header keeps it.
 
+Tokens are only sent over HTTPS: a call to an `http://` URL that an audience applies to fails, and nothing is sent. If nobody else can read that connection, as with a proxy on the same host, set `spiffe.jwt.client.allow-plain-http=true`.
+
 To pick audiences another way, define a `SpiffeJwtAudienceResolver` bean. It gets the request URI and the request attribute, and returns the audiences, the first one primary; an empty list sends no token:
 
 ```java
@@ -337,6 +339,8 @@ String payments(@AuthenticationPrincipal Jwt jwt) {
 Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation on the event loop, where it never blocks: it only reads the JWT bundles the starter already holds.
 
 Clients reuse a JWT-SVID for half its lifetime, so the decoder verifies each token once: it keeps up to 1024 validated tokens and serves a repeated one until it expires, without checking its signature again. All of them are discarded as soon as the agent sends new JWT bundles, and refused tokens are never kept.
+
+The response to a refused token only says `invalid JWT-SVID`, so it reveals neither your audiences nor your allow-list. To see why tokens are refused, set `logging.level.io.spiffe.springboot.jwt=debug`.
 
 ### Alongside an identity provider { #jwt-coexistence }
 

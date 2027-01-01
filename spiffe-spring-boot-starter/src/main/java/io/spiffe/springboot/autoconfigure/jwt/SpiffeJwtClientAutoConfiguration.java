@@ -69,8 +69,9 @@ public class SpiffeJwtClientAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         SpiffeJwtClientHttpRequestInterceptor spiffeJwtClientHttpRequestInterceptor(SpiffeIdentitySource source,
-                SpiffeJwtAudienceResolver audiences) {
-            return new SpiffeJwtClientHttpRequestInterceptor(source, audiences);
+                SpiffeJwtAudienceResolver audiences, SpiffeProperties properties) {
+            return new SpiffeJwtClientHttpRequestInterceptor(source, audiences,
+                    properties.getJwt().getClient().isAllowPlainHttp());
         }
 
         @Configuration(proxyBeanMethods = false)
@@ -98,8 +99,9 @@ public class SpiffeJwtClientAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         SpiffeJwtExchangeFilterFunction spiffeJwtExchangeFilterFunction(SpiffeIdentitySource source,
-                SpiffeJwtAudienceResolver audiences) {
-            return new SpiffeJwtExchangeFilterFunction(source, audiences);
+                SpiffeJwtAudienceResolver audiences, SpiffeProperties properties) {
+            return new SpiffeJwtExchangeFilterFunction(source, audiences,
+                    properties.getJwt().getClient().isAllowPlainHttp());
         }
 
         @Configuration(proxyBeanMethods = false)

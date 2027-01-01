@@ -17,6 +17,7 @@ Durations accept Spring Boot's usual formats, such as `30s`, `5m` or `1h`. Every
 | `spiffe.enabled` | `true` | Master switch for every SPIFFE auto-configuration. |
 | `spiffe.health.min-remaining` | — | Report DOWN when the X.509 SVID has less than this left; unset by default, so min-remaining-ratio applies. |
 | `spiffe.health.min-remaining-ratio` | `0.2` | Report DOWN when the X.509 SVID has less than this fraction of its lifetime left, which means rotation has stalled. |
+| `spiffe.jwt.client.allow-plain-http` | `false` | Send JWT-SVIDs over plain HTTP too, where anyone on the path can read and reuse them. |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host, e.g. orders.internal: spiffe://example.org/orders. |
 | `spiffe.jwt.client.auto-apply` | `false` | Add the bearer token to every RestClient, RestTemplate and WebClient built by Spring Boot, for the hosts in audiences. |
 | `spiffe.jwt.client.cache-size` | `256` | How many audience sets keep a cached JWT-SVID; the least recently used one is evicted beyond that. |

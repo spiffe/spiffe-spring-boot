@@ -623,6 +623,9 @@ public class SpiffeProperties {
             /** Add the bearer token to every RestClient, RestTemplate and WebClient built by Spring Boot, for the hosts in audiences. */
             private boolean autoApply = false;
 
+            /** Send JWT-SVIDs over plain HTTP too, where anyone on the path can read and reuse them. */
+            private boolean allowPlainHttp = false;
+
             /** Renew a cached JWT-SVID when it has less than this left. */
             private Duration refreshMargin = Duration.ofMinutes(1);
 
@@ -690,6 +693,25 @@ public class SpiffeProperties {
              */
             public void setAutoApply(boolean autoApply) {
                 this.autoApply = autoApply;
+            }
+
+            /**
+             * Returns whether a JWT-SVID may be sent without TLS ({@code spiffe.jwt.client.allow-plain-http}); defaults
+             * to {@code false}: such a request then fails.
+             *
+             * @return {@code true} if JWT-SVIDs are sent over plain HTTP too
+             */
+            public boolean isAllowPlainHttp() {
+                return this.allowPlainHttp;
+            }
+
+            /**
+             * Sets whether a JWT-SVID may be sent without TLS ({@code spiffe.jwt.client.allow-plain-http}).
+             *
+             * @param allowPlainHttp {@code true} to send JWT-SVIDs over plain HTTP too
+             */
+            public void setAllowPlainHttp(boolean allowPlainHttp) {
+                this.allowPlainHttp = allowPlainHttp;
             }
 
             /**

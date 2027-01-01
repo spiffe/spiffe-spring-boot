@@ -136,7 +136,7 @@ class SpiffePeerAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("a custom policy sees the peer, the method and the path; a refusal is 403 with its reason, or 401 without a peer")
+    @DisplayName("a custom policy sees the peer, the method and the path; a refusal is 403, or 401 without a peer")
     void customPolicy() throws Exception {
         List<SpiffeAuthorizationPolicy.Request> asked = new java.util.ArrayList<>();
         SpiffeAuthorizationPolicy readOnly = request -> {
@@ -149,7 +149,7 @@ class SpiffePeerAuthorizationFilterTest {
         assertThat(run(readOnly, "GET", "/orders/1", alice).getStatus()).isEqualTo(200);
         MockHttpServletResponse refused = run(readOnly, "DELETE", "/orders/1", alice);
         assertThat(refused.getStatus()).isEqualTo(403);
-        assertThat(refused.getErrorMessage()).isEqualTo("read only");
+        assertThat(refused.getErrorMessage()).as("the reason is not for the caller").isNull();
         assertThat(run(readOnly, "DELETE", "/orders/1", null).getStatus()).isEqualTo(401);
         assertThat(asked).containsExactly(
                 new SpiffeAuthorizationPolicy.Request(SpiffeId.parse("spiffe://example.org/a"), "GET", "/orders/1"),
