@@ -414,7 +414,7 @@ public class SpiffeProperties {
             /** What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. */
             private SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
 
-            /** Path patterns that skip enforcement, such as probes served on the main port; defaults to the Actuator base path and the error page (server.error.path). */
+            /** Path patterns that skip enforcement, such as probes; defaults to the Actuator health endpoints. */
             private List<String> excludePaths;
 
             /**
@@ -556,10 +556,9 @@ public class SpiffeProperties {
              * Returns the path patterns that skip enforcement, such as probes served on the main port
              * ({@code spiffe.mtls.server.exclude-paths}).
              * <p>
-             * When unset, the web auto-configuration excludes everything under the Actuator base path
-             * ({@code management.endpoints.web.base-path}, {@code /actuator} by default) and the error page
-             * ({@code server.error.path}, {@code /error} by default). An Actuator base path of {@code /} excludes
-             * nothing, since it would cover the whole application.
+             * When unset, the web auto-configuration excludes the Actuator health endpoints only:
+             * {@code /actuator/health/**}, or the same under {@code management.endpoints.web.base-path}. An Actuator
+             * base path of {@code /} excludes nothing.
              *
              * @return the excluded path patterns, or {@code null} to use that default
              */

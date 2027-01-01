@@ -103,10 +103,11 @@ The starter looks for the Workload API socket in this order:
 <!-- cols: 3,2 -->
 | Path                                    | Agent                     |
 |-----------------------------------------|---------------------------|
-| `/tmp/spire-agent/public/api.sock`      | SPIRE                     |
 | `/run/spire/sockets/agent.sock`         | SPIRE                     |
 | `/run/spire/agent-sockets/api.sock`     | SPIRE                     |
 | `/spiffe-workload-api/spire-agent.sock` | SPIRE (SPIFFE CSI driver) |
+
+SPIRE's own default, `/tmp/spire-agent/public/api.sock`, is not on the list: until the agent has created that path, any local user can, and pose as the agent. To use a socket there, set its address.
 
 On Kubernetes with the [SPIFFE CSI driver](https://github.com/spiffe/spiffe-csi), mounting the socket is all it takes, because `/spiffe-workload-api/spire-agent.sock` is one of the known paths:
 

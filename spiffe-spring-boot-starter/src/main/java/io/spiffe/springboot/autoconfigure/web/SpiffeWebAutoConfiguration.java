@@ -24,7 +24,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.web.server.WebFilter;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -38,8 +37,8 @@ import java.util.List;
  * source.
  * Both filters ask the {@link SpiffeAuthorizationPolicy} bean, by default a {@code SpiffeRuleAuthorizationPolicy} built
  * from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}. They use
- * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to everything under the
- * Actuator base path ({@code management.endpoints.web.base-path}) and the error page ({@code server.error.path}).
+ * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to the Actuator
+ * health endpoints, under {@code management.endpoints.web.base-path}.
  */
 @AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnBean(SpiffeIdentitySource.class)
@@ -111,25 +110,21 @@ public class SpiffeWebAutoConfiguration {
     }
 
     /**
-     * The configured exclude paths, or by default everything under the Actuator base path, and the error page
-     * ({@code server.error.path}, {@code /error} by default).
+     * The configured exclude paths, or by default the Actuator health endpoints.
      * <p>
-     * An Actuator base path of {@code /} adds no pattern: it would exclude the whole application.
+     * An Actuator base path of {@code /} excludes nothing: {@code /health} may then be the application's own path.
      */
     static List<String> excludePaths(SpiffeProperties.Mtls.Server server, Environment environment) {
         if (server.getExcludePaths() != null) {
             return server.getExcludePaths();
         }
-        List<String> paths = new ArrayList<>();
         String base = environment.getProperty("management.endpoints.web.base-path", "/actuator").strip();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        if (!base.isEmpty()) {
-            paths.add((base.startsWith("/") ? base : "/" + base) + "/**");
+        if (base.isEmpty()) {
+            return List.of();
         }
-        String error = environment.getProperty("server.error.path", "/error").strip();
-        paths.add(error.startsWith("/") ? error : "/" + error);
-        return paths;
+        return List.of((base.startsWith("/") ? base : "/" + base) + "/health/**");
     }
 }

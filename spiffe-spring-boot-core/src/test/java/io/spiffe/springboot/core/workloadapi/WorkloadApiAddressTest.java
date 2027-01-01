@@ -54,4 +54,11 @@ class WorkloadApiAddressTest {
                 .extracting(address -> address.uri().getPath()).isEqualTo("/spiffe-workload-api/spire-agent.sock");
         assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS, p -> false)).isEmpty();
     }
+
+    @Test
+    @DisplayName("never probes /tmp, where any local user could put a socket and pose as the agent")
+    void ignoresSharedDirectories() {
+        assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS,
+                p -> p.startsWith("/tmp") || p.startsWith("/var/tmp"))).isEmpty();
+    }
 }

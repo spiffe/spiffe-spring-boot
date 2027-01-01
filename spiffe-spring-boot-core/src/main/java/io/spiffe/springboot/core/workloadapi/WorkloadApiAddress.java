@@ -23,9 +23,11 @@ public record WorkloadApiAddress(URI uri) {
     /** Environment variable that holds the Workload API address, as defined by the SPIFFE Workload Endpoint spec. */
     public static final String ENDPOINT_SOCKET_ENV = Address.SOCKET_ENV_VARIABLE;
 
-    /** Default SPIRE agent socket locations (plain and SPIFFE CSI driver), in probe order. */
+    /**
+     * SPIRE agent socket locations (plain and SPIFFE CSI driver), in probe order. SPIRE's own default under
+     * {@code /tmp} is left out: until the agent has created that path, any local user can, and pose as the agent.
+     */
     public static final List<String> KNOWN_SOCKETS = List.of(
-            "/tmp/spire-agent/public/api.sock",
             "/run/spire/sockets/agent.sock",
             "/run/spire/agent-sockets/api.sock",
             "/spiffe-workload-api/spire-agent.sock");

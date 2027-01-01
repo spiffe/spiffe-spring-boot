@@ -17,10 +17,10 @@ class SpiffeExcludePathsTest {
     private final SpiffeProperties.Mtls.Server server = new SpiffeProperties().getMtls().getServer();
 
     @Test
-    @DisplayName("by default the Actuator endpoints and the error page are excluded")
+    @DisplayName("by default only the Actuator health endpoints are excluded")
     void defaults() {
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment()))
-                .containsExactly("/actuator/**", "/error");
+                .containsExactly("/actuator/health/**");
     }
 
     @Test
@@ -28,14 +28,14 @@ class SpiffeExcludePathsTest {
     void customBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/manage/");
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment))
-                .containsExactly("/manage/**", "/error");
+                .containsExactly("/manage/health/**");
     }
 
     @Test
-    @DisplayName("an Actuator base path of / excludes nothing but the error page, never the whole application")
+    @DisplayName("an Actuator base path of / excludes nothing")
     void rootBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment)).containsExactly("/error");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment)).isEmpty();
     }
 
     @Test
@@ -45,13 +45,5 @@ class SpiffeExcludePathsTest {
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment())).containsExactly("/probe");
         this.server.setExcludePaths(List.of());
         assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment())).isEmpty();
-    }
-
-    @Test
-    @DisplayName("the error page follows server.error.path")
-    void errorPath() {
-        MockEnvironment environment = new MockEnvironment().withProperty("server.error.path", "/oops");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment))
-                .containsExactly("/actuator/**", "/oops");
     }
 }

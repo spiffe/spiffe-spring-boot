@@ -93,9 +93,10 @@ spiffe:
       allowed-ids:
         - spiffe://example.org/ns/shop/sa/frontend
         - spiffe://example.org/ns/ops/*
-      exclude-paths: /actuator/**,/error     # the default, which follows management.endpoints.web.base-path
+      exclude-paths: /actuator/health/**     # the default, which follows management.endpoints.web.base-path
 ```
 
+- Only the Actuator health endpoints are exempt. To let a caller such as Prometheus read the others, give it a [rule](#authorization-rules).
 - No client certificate: `401 Unauthorized`.
 - A SPIFFE ID that is not allowed: `403 Forbidden`.
 - An empty list enforces nothing; the filter still records the caller for [`@SpiffePeer`](#spiffe-peer).
@@ -110,7 +111,7 @@ SPIFFE audit: GET /orders would be refused (403, SPIFFE ID spiffe://example.org/
 
 Deploy with `audit`, read the log until it only shows callers you mean to refuse, then switch back to `enforce` (the default). Audit mode applies to this filter only: `spiffe.ssl.allowed-ids` is always enforced during the TLS handshake.
 
-Exclude paths only apply to canonical request paths. A path with `.` or `..` segments, `;` parameters, `%` escapes, `//` or `\` is always enforced, so `/actuator/..;/admin` cannot slip past `/actuator/**`.
+Exclude paths only apply to canonical request paths. A path with `.` or `..` segments, `;` parameters, `%` escapes, `//` or `\` is always enforced, so `/actuator/health/..;/env` cannot slip past `/actuator/health/**`.
 
 ### ID patterns
 
@@ -133,7 +134,7 @@ An empty list never means "any ID" by accident; what it means depends on the pro
 | `spiffe.jwt.resource-server.allowed-ids` | the workload's own trust domain only |
 | `spiffe.mtls.server.allowed-ids` | no HTTP check, unless `spiffe.mtls.server.rules` are set |
 
-Write `*` to accept federated trust domains too, as java-spiffe makes accepting any ID an explicit choice. A rule in `spiffe.mtls.server.rules`, `SpiffeAuthorizationManagers.hasSpiffeId()` and `@spiffe.hasId()` need at least one pattern.
+Write `*` to accept federated trust domains too, as java-spiffe makes accepting any ID an explicit choice. A rule in `spiffe.mtls.server.rules`, `SpiffeAuthorizationManagers.hasSpiffeId()` and `@spiffeAuthz.hasId(...)` need at least one pattern.
 
 Patterns are checked at startup: an invalid one fails the application rather than silently matching nothing.
 

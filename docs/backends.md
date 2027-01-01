@@ -16,18 +16,17 @@ The starter does not issue identities; it consumes them. It talks to any agent t
 
 Run the SPIRE agent on each node and register your workloads with the SPIRE server as usual. The starter finds the agent socket at any of the well-known SPIRE paths, including the one the [SPIFFE CSI driver](https://github.com/spiffe/spiffe-csi) mounts:
 
-- `/tmp/spire-agent/public/api.sock`
 - `/run/spire/sockets/agent.sock`
 - `/run/spire/agent-sockets/api.sock`
 - `/spiffe-workload-api/spire-agent.sock`
 
-Anywhere else, set `SPIFFE_ENDPOINT_SOCKET` (the standard SPIFFE variable) or `spiffe.workload-api.socket`.
+Anywhere else, set `SPIFFE_ENDPOINT_SOCKET` (the standard SPIFFE variable) or `spiffe.workload-api.socket`. That includes SPIRE's own default, `/tmp/spire-agent/public/api.sock`: the starter does not look there, because until the agent has created that path, any local user can, and pose as the agent.
 
 If the agent issues several SVIDs to the same workload, pick one with `spiffe.workload-api.svid-hint`. If the agent restarts, the starter reconnects with exponential backoff up to `spiffe.workload-api.max-backoff`, and the last good SVID stays in use meanwhile.
 
 ## Other Workload API implementations { #other-agents }
 
-Any SPIFFE Workload API implementation works, so nothing changes in the application. The starter only probes SPIRE's default socket paths; for any other path, set `SPIFFE_ENDPOINT_SOCKET`, `spiffe.workload-api.socket`, or `spiffe.workload-api.known-sockets`.
+Any SPIFFE Workload API implementation works, so nothing changes in the application. The starter only probes the paths above; for any other path, set `SPIFFE_ENDPOINT_SOCKET`, `spiffe.workload-api.socket`, or `spiffe.workload-api.known-sockets`.
 
 ## Precedence
 

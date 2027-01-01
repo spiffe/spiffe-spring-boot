@@ -97,10 +97,12 @@ That is the whole integration. To accept only some callers, add an allow-list la
 
 | Path | Agent |
 |---|---|
-| `/tmp/spire-agent/public/api.sock` | SPIRE |
 | `/run/spire/sockets/agent.sock` | SPIRE |
 | `/run/spire/agent-sockets/api.sock` | SPIRE |
 | `/spiffe-workload-api/spire-agent.sock` | SPIRE (CSI driver) |
+
+SPIRE's own default, `/tmp/spire-agent/public/api.sock`, is not on the list: until the agent has created that path,
+any local user can, and pose as the agent. To use a socket there, set its address.
 
 If no agent is found, nothing is configured and the app starts exactly as it would without the starter, with two exceptions:
 - `spiffe.workload-api.required=true` makes the agent mandatory: startup waits for the socket and fails without it. Use it in production, and always with Spring AOT or a native image, where the decision would otherwise be taken at build time. Spring AOT is tested; a GraalVM native image is not, and the starter ships no native-image hints.
@@ -161,7 +163,7 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 | `spiffe.mtls.server.allowed-ids` | — (off) | Caller allow-list enforced by the web filter |
 | `spiffe.mtls.server.mode` | `enforce` | `audit` lets through what the allow-list would refuse and logs it, once a minute per caller, to try an allow-list before enforcing it |
 | `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Caller allow-list per path and method, tried in order before `allowed-ids` |
-| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/**,<error path>` | Paths the filter never blocks. The default follows `management.endpoints.web.base-path` (`/actuator`) and `server.error.path` (`/error`) |
+| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Paths the filter never blocks. The default follows `management.endpoints.web.base-path` (`/actuator`) |
 | `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |
 | `spiffe.jwt.client.auto-apply` | `false` | Add JWT-SVIDs to every Boot-built RestClient, RestTemplate and WebClient, for the hosts in `spiffe.jwt.client.audiences` |
