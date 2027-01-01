@@ -17,6 +17,7 @@ import io.spiffe.workloadapi.retry.ExponentialBackoffPolicy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -190,11 +191,22 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
     protected String firstUpdateFailure() {
         try (Context.CancellableContext context = Context.current()
                 .withDeadlineAfter(DIAGNOSIS_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS, this.deadlines)) {
-            context.call(this.client::fetchX509Context);
-            return null;
+            X509Context x509Context = context.call(this.client::fetchX509Context);
+            return unmatchedHint(x509Context);
         } catch (Exception ex) {
             return rootMessage(ex);
         }
+    }
+
+    // Hints are not secret, and naming them is the quickest way to spot a mistyped svid-hint.
+    private String unmatchedHint(X509Context context) {
+        String hint = this.options.svidHint();
+        if (context == null || hint == null || hint.isBlank()) {
+            return null;
+        }
+        List<String> hints = context.getX509Svids().stream().map(X509Svid::getHint).toList();
+        return hints.contains(hint) ? null : "the agent sent X.509 SVIDs with hints " + hints
+                + ", none matching the SVID hint \"" + hint + "\" (spiffe.workload-api.svid-hint)";
     }
 
     private X509Snapshot toSnapshot(X509Context context) {

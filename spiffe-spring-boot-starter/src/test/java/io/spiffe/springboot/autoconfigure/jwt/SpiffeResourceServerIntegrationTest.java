@@ -92,24 +92,40 @@ class SpiffeResourceServerIntegrationTest {
     @Test
     @DisplayName("a refused token's response names no accepted audience, allowed ID or reason, and a DEBUG log does")
     void refusalRevealsNothing(CapturedOutput output) throws Exception {
-        JwtMinter minter = this.identity.minter();
+        for (String token : refusedTokens(this.identity.minter())) {
+            HttpResponse<String> response = send(token);
+            assertThat(response.statusCode()).isEqualTo(401);
+            assertRevealsNothing(response.headers().firstValue("WWW-Authenticate").orElseThrow(), response.body());
+        }
+        assertLoggedAtDebug(output);
+    }
+
+    /** Tokens refused for each reason: allow-list, audience, expiry, signer, trust domain, format. */
+    static List<String> refusedTokens(JwtMinter minter) {
         String bob = "spiffe://example.org/ns/demo/sa/bob";
-        for (String token : List.of(
+        return List.of(
                 minter.mint("spiffe://example.org/ns/prod/sa/bob", List.of("orders"), Duration.ofMinutes(5)),
                 minter.mint(bob, List.of("billing"), Duration.ofMinutes(5)),
                 minter.mint(bob, List.of("orders"), Duration.ofMinutes(-5)),
                 new JwtMinter("example.org").mint(bob, List.of("billing\nforged log line"), Duration.ofMinutes(5)),
+                new JwtMinter("example.org").mint(bob, List.of("billing\u0085nel line"), Duration.ofMinutes(5)),
+                new JwtMinter("example.org").mint(bob, List.of("billing\u2028ls line", "billing\u2029ps line"),
+                        Duration.ofMinutes(5)),
                 new JwtMinter("other.org").mint("spiffe://other.org/bob", List.of("orders"), Duration.ofMinutes(5)),
-                "not-a-jwt")) {
-            HttpResponse<String> response = send(token);
-            assertThat(response.statusCode()).isEqualTo(401);
-            assertThat(response.headers().firstValue("WWW-Authenticate").orElseThrow())
-                    .contains("error_description=\"invalid JWT-SVID\"")
-                    .doesNotContain("spiffe:", "orders", "invoices", "billing");
-            assertThat(response.body()).doesNotContain("spiffe:", "orders", "invoices");
-        }
-        assertThat(output).contains("spiffe://example.org/ns/demo/*").contains("[invoices, orders]")
-                .doesNotContain("\nforged log line");
+                "not-a-jwt");
+    }
+
+    static void assertRevealsNothing(String wwwAuthenticate, String body) {
+        assertThat(wwwAuthenticate).contains("error_description=\"invalid JWT-SVID\"")
+                .doesNotContain("spiffe:", "example.org", "ns/demo", "orders", "invoices", "billing");
+        assertThat(body).doesNotContain("spiffe:", "example.org", "ns/demo", "orders", "invoices", "billing");
+    }
+
+    static void assertLoggedAtDebug(CapturedOutput output) {
+        assertThat(output).contains("SPIFFE ID spiffe://example.org/ns/prod/sa/bob is not allowed")
+                .contains("[invoices, orders]", "(audience=[billing?nel line])", "[billing?ls line, billing?ps line]")
+                .doesNotContain("spiffe://example.org/ns/demo/*", "\nforged log line", "\u0085nel line",
+                        "\u2028ls line", "\u2029ps line");
     }
 
     @Test

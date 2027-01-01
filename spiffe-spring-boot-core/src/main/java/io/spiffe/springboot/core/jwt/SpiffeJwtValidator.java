@@ -128,7 +128,7 @@ public final class SpiffeJwtValidator {
 
     private JwtSvid requireAllowed(JwtSvid svid) throws JwtSvidException {
         if (!this.allowed.matches(svid.getSpiffeId())) {
-            throw new JwtSvidException("SPIFFE ID " + svid.getSpiffeId() + " is not allowed: " + this.allowed);
+            throw new JwtSvidException("SPIFFE ID " + svid.getSpiffeId() + " is not allowed");
         }
         return svid;
     }

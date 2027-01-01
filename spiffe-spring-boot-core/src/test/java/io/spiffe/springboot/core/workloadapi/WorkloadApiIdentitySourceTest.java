@@ -16,6 +16,10 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -195,7 +199,53 @@ class WorkloadApiIdentitySourceTest {
         Duration timeout = Duration.ofMillis(300);
         assertThatThrownBy(() -> connect(timeout, "missing"))
                 .isInstanceOf(SpiffeIdentityException.class)
-                .hasMessageContaining("no X.509 SVID");
+                .hasMessageContaining("no X.509 SVID")
+                .hasMessageContaining("the agent sent X.509 SVIDs with hints [external, internal], none matching the"
+                        + " SVID hint \"missing\" (spiffe.workload-api.svid-hint)");
+    }
+
+    @Test
+    @DisplayName("an update without the hinted SVID keeps the SVID, applies its bundles, and logs a warning")
+    void updateWithoutTheHintedSvid() {
+        TestPki partner = TestPki.forTrustDomain("partner.org");
+        String bob = "spiffe://example.org/ns/demo/sa/bob";
+        this.server = FakeWorkloadApiServer.unixSocket();
+        this.server.pushX509(Workload.X509SVIDResponse.newBuilder()
+                .addSvids(svid(bob, "internal"))
+                .putFederatedBundles("partner.org", ByteString.copyFrom(partner.caDer()))
+                .build());
+        this.source = connect(Duration.ofSeconds(5), "internal");
+        var serial = this.source.x509Svid().getLeaf().getSerialNumber();
+        List<LogRecord> warnings = new CopyOnWriteArrayList<>();
+        Logger logger = Logger.getLogger(WorkloadApiIdentitySource.class.getName());
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.addHandler(handler);
+        try {
+            this.server.pushX509(Workload.X509SVIDResponse.newBuilder().addSvids(svid(ALICE, "external")).build());
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(this.source.x509Bundles().getBundles())
+                    .doesNotContainKey(TrustDomain.parse("partner.org")));
+            assertThat(this.source.spiffeId()).hasToString(bob);
+            assertThat(this.source.x509Svid().getLeaf().getSerialNumber()).isEqualTo(serial);
+            assertThat(warnings).extracting(LogRecord::getMessage).containsExactly("no X.509 SVID with hint"
+                    + " \"internal\" in the Workload API's update: keeping the current SVID, with the new bundles");
+        } finally {
+            logger.removeHandler(handler);
+        }
     }
 
     @Test

@@ -282,6 +282,8 @@ When no audience applies, the request goes out without a token. A request that a
 
 Tokens are only sent over HTTPS: a call to an `http://` URL that an audience applies to fails, and nothing is sent. If nobody else can read that connection, as with a proxy on the same host, set `spiffe.jwt.client.allow-plain-http=true`.
 
+The check applies to the request's URL; a redirect is followed, or not, by the HTTP client underneath. With the clients Spring Boot builds, a redirect from HTTPS to `http://` never carries the token: Apache HttpClient 5 (the default when it is on the classpath), the JDK `HttpClient` and `HttpURLConnection` return the redirect to the caller, and Jetty and Reactor Netty, the latter also behind `WebClient`, follow it without the `Authorization` header. A client you build yourself needs the same care.
+
 To pick audiences another way, define a `SpiffeJwtAudienceResolver` bean. It gets the request URI and the request attribute, and returns the audiences, the first one primary; an empty list sends no token:
 
 ```java
