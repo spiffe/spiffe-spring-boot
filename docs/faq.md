@@ -104,7 +104,6 @@ It depends on the property, and it is never an accidental "any ID": an empty `sp
 
 ### My Kubernetes probes get 401 or 403. { #exclude-health }
 
-The peer authorization filter exempts only the Actuator health endpoints by default: `/actuator/health/**`, or the same under your `management.endpoints.web.base-path`. If your probes hit other paths, such as `/livez` or a health endpoint you have renamed, add them to `spiffe.mtls.server.exclude-paths`, or serve Actuator on a separate management port.
+The peer authorization filter exempts only the Actuator health endpoints by default: `/actuator/health/**`, or the same under your `management.endpoints.web.base-path`. If your probes hit other paths, such as `/livez` or a health endpoint you have renamed, add them to `spiffe.mtls.server.exclude-paths`.
 
-> [!WARNING]
-> In a servlet application, the filter does not run on a separate management port, so `spiffe.mtls.server.allowed-ids` and `rules` do not protect the endpoints there. Use `management.server.ssl.bundle=spiffe` with `management.server.ssl.client-auth=need`, expose only the endpoints you need, or keep the port private.
+If the probes cannot complete the TLS handshake, serve Actuator on a separate management port without TLS. The filter runs there too, so on a plain HTTP port only the health endpoints answer. To let a caller such as Prometheus read the others, set `management.server.ssl.bundle=spiffe` and `management.server.ssl.client-auth=want`, and give it a [rule](features.md#authorization-rules).

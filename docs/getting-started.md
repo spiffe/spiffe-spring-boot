@@ -144,7 +144,7 @@ With Actuator on the classpath, the `spiffe` health indicator reports the identi
 curl -s http://localhost:8081/actuator/health/spiffe
 ```
 
-This assumes Actuator is served on a separate plain-HTTP management port (`management.server.port=8081`, `management.server.ssl.enabled=false`). On the main port, health requests go through mTLS like any other request. With `management.server.ssl.bundle=spiffe` the management port uses mTLS too, and `spiffe.ssl.allowed-ids` applies to it.
+This assumes Actuator is served on a separate plain-HTTP management port (`management.server.port=8081`, `management.server.ssl.enabled=false`). On the main port, health requests go through mTLS like any other request. With `management.server.ssl.bundle=spiffe` the management port uses mTLS too, and `spiffe.ssl.allowed-ids` applies to it. The [peer filter](features.md#peer-authorization) runs on that port as well, and exempts the health endpoints.
 
 You can also inject the identity anywhere:
 
