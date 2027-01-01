@@ -12,7 +12,9 @@ import java.security.cert.X509Certificate;
  * The principal is the string form of the SPIFFE ID read from the client certificate's single {@code spiffe://} URI
  * SAN. A certificate that does not carry exactly one valid {@code spiffe://} URI SAN is rejected with a
  * {@link BadCredentialsException}. This extractor does not verify the certificate chain: that is left to the TLS
- * layer.
+ * layer. The starter's bean exists only where the starter checks at startup that the server verifies client
+ * certificates with a SPIFFE bundle; an instance created by hand has no such check, so use {@link SpiffeHttpConfigurer}
+ * or {@link SpiffeServerHttpSecurity} instead, which authenticate only callers the starter's peer filter recorded.
  */
 public final class SpiffeIdX509PrincipalExtractor implements X509PrincipalExtractor {
 

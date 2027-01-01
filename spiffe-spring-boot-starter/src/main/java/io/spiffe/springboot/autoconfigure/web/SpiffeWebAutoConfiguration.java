@@ -16,6 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,10 @@ import java.util.List;
  * from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}. They use
  * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to everything under the
  * Actuator base path ({@code management.endpoints.web.base-path}) and the error page ({@code server.error.path}).
+ * <p>
+ * Startup fails when the embedded server asks for client certificates ({@code server.ssl.client-auth} {@code want} or
+ * {@code need}) without verifying them with a SPIFFE bundle, since the filters trust the SPIFFE ID of every client
+ * certificate the server accepts.
  */
 @AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnBean(SpiffeIdentitySource.class)
@@ -48,7 +53,7 @@ import java.util.List;
 public class SpiffeWebAutoConfiguration {
 
     // Ahead of Spring Security, so its filters can already see the peer ID.
-    private static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
+    static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
 
     /**
      * The policy the peer filters ask, built from {@code spiffe.mtls.server.allowed-ids} and
@@ -67,6 +72,18 @@ public class SpiffeWebAutoConfiguration {
                     server.getRules().stream().map(rule -> new SpiffeRuleAuthorizationPolicy.Rule(rule.getPaths(),
                             rule.getMethods(), rule.getAllowedIds())).toList(),
                     server.getAllowedIds()));
+        }
+    }
+
+    /** Fails startup when the server asks for client certificates without verifying them with a SPIFFE bundle. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnWebApplication
+    @ConditionalOnClass(name = "org.springframework.boot.web.server.AbstractConfigurableWebServerFactory")
+    static class ClientCertificates {
+
+        @Bean
+        SpiffeClientCertificateCheck spiffeClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
+            return new SpiffeClientCertificateCheck("server.ssl", bundles);
         }
     }
 

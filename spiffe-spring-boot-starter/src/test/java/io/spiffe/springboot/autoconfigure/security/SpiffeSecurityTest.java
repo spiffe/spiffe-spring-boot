@@ -1,9 +1,11 @@
 package io.spiffe.springboot.autoconfigure.security;
 
+import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.jwt.internal.SpiffeJwtSvid;
 import io.spiffe.springboot.security.SpiffeAuthorization;
 import io.spiffe.springboot.security.SpiffeAuthorizationManagers;
 import io.spiffe.springboot.security.SpiffeIdX509PrincipalExtractor;
+import io.spiffe.springboot.test.TestIdentitySource;
 import io.spiffe.springboot.test.TestPki;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -91,12 +93,16 @@ class SpiffeSecurityTest {
     }
 
     @Test
-    @DisplayName("the extractor bean appears with Spring Security and disappears without it")
+    @DisplayName("the extractor bean needs Spring Security and an identity source")
     void autoConfiguration() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(SpiffeSecurityAutoConfiguration.class));
-        runner.run(context -> assertThat(context).hasSingleBean(SpiffeIdX509PrincipalExtractor.class));
-        runner.withClassLoader(new FilteredClassLoader(X509PrincipalExtractor.class))
+        runner.run(context -> assertThat(context).as("no source, so no startup check of the server's TLS")
+                .doesNotHaveBean(SpiffeIdX509PrincipalExtractor.class));
+        ApplicationContextRunner withSource = runner.withBean(SpiffeIdentitySource.class,
+                () -> new TestIdentitySource(this.pki, "spiffe://example.org/app"));
+        withSource.run(context -> assertThat(context).hasSingleBean(SpiffeIdX509PrincipalExtractor.class));
+        withSource.withClassLoader(new FilteredClassLoader(X509PrincipalExtractor.class))
                 .run(context -> assertThat(context).doesNotHaveBean(SpiffeIdX509PrincipalExtractor.class));
     }
 

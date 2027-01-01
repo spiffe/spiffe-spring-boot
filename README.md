@@ -47,6 +47,10 @@ that all gRPC modules share one version. Prefer Spring Boot 4.0.9, 4.1.2 or late
 - **GraalVM native images** are not tested, and the starter ships no native-image hints; Spring AOT is tested.
 - **Federation:** an empty allow-list accepts SVIDs from the workload's own trust domain only; peers from federated
   trust domains need an explicit entry or `*`.
+- **Client certificates:** a server that asks for them (`client-auth` `want` or `need`) must serve SPIFFE bundles
+  only (`spiffe` or `spiffe.ssl.bundles.<name>`), management port included, or startup fails
+  ([details](https://spiffe.github.io/spiffe-spring-boot/features.html#client-certificate-check)). TLS configured
+  outside Spring Boot's server properties is not checked.
 
 
 ## How it works

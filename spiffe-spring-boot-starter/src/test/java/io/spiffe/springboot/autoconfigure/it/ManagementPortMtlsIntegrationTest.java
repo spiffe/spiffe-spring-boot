@@ -36,7 +36,7 @@ class ManagementPortMtlsIntegrationTest {
             + BOOT + "tomcat.autoconfigure.reactive.TomcatReactiveWebServerAutoConfiguration";
 
     /** Every server is on the test classpath, so each case excludes the others. */
-    private static String excludes(String server) {
+    static String excludes(String server) {
         String base = MtlsTestApplication.AUTO_CONFIGURATION_EXCLUDES;
         if (server.equals("jetty")) {
             return Arrays.stream(base.split(",")).filter(name -> !name.contains(".jetty."))
