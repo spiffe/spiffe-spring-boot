@@ -11,8 +11,8 @@ First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workl
 - **mTLS** through a `spiffe` SSL bundle for Tomcat, Jetty and Reactor Netty servers and for `RestClient`,
   `RestTemplate` and `WebClient`; peers are verified by SPIFFE ID, also on resumed TLS sessions
   (except by the Reactor Netty client; see the README's known limitations).
-- **Authorization by SPIFFE ID**: allow-lists, rules per path, an audit mode, `@SpiffePeer`, and Spring Security
-  integration for servlet and WebFlux applications.
+- **Authorization by SPIFFE ID**: allow-lists, rules per path with an explicit choice for unmatched requests, an audit
+  mode, `@SpiffePeer`, and Spring Security integration for servlet and WebFlux applications.
 - **JWT-SVIDs**: a Spring Security `JwtDecoder` that validates them against the live JWT bundles, and a `RestClient`
   interceptor and a `WebClient` filter that attach cached ones to outgoing calls.
 - **Operations**: a `spiffe` health indicator and info contributor, Micrometer meters, and Spring AOT support.
@@ -20,4 +20,7 @@ First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workl
 - **Test support for applications** (`spiffe-spring-boot-test`): `@AutoConfigureSpiffe` gives a test application an
   in-memory identity, so the `spiffe` SSL bundle and the peer filter work without an agent, and `spiffePeer(...)`
   makes MockMvc requests and `WebTestClient` exchanges come from a given SPIFFE ID.
+- **Changed since the snapshots:** `SpiffeAuthorizationPolicy.Request.path()` no longer includes Spring MVC's
+  servlet path, so a policy of your own that matches `/api/...` under `spring.mvc.servlet.path=/api` must drop the
+  prefix; `spiffe.mtls.server.exclude-paths` keeps it.
 - **Tests** that need no infrastructure, and integration tests against a real SPIRE server and agent.

@@ -2,6 +2,7 @@ package io.spiffe.springboot.web.internal;
 
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
+import io.spiffe.springboot.web.SpiffeUnmatchedRequests;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.http.server.PathContainer;
@@ -21,8 +22,9 @@ import java.util.stream.Stream;
  * The starter's {@link SpiffeAuthorizationPolicy}: rules per path, then a list for everything else.
  * <p>
  * The first rule whose paths, and methods if it names any, match the request decides: the caller must present an
- * X.509-SVID with one of that rule's SPIFFE IDs. A request that matches no rule falls to the general list, and when
- * that list is empty it is allowed, with or without an X.509-SVID.
+ * X.509-SVID with one of that rule's SPIFFE IDs. A request that matches no rule falls to the general list. When that
+ * list is empty, {@link SpiffeUnmatchedRequests} decides, and with rules it has to be set. Without rules and without a
+ * list there is no check: any request is allowed, with or without an X.509-SVID.
  * <p>
  * Paths are matched the way Spring MVC and WebFlux match them to find a handler: as {@link PathPattern}s, against the
  * path within the application with each segment decoded and its {@code ;parameters} dropped. A rule for
@@ -31,8 +33,8 @@ import java.util.stream.Stream;
  * is: one with a dot segment, an empty segment, a backslash, or an encoded slash, backslash, dot or percent sign.
  * <p>
  * The policy follows its {@link Settings}: they are read on every request and parsed again only when they have
- * changed. If new settings are invalid, or would accept any SPIFFE ID where the last ones did not, the last ones stay
- * in force and a warning is logged.
+ * changed. If new settings are invalid, would stop checking the requests that no rule matches, or would leave no rule
+ * and no list, the last ones stay in force and a warning is logged.
  */
 public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationPolicy {
 
@@ -70,7 +72,6 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
     @Override
     public Decision authorize(Request request) {
         Compiled compiled = compiled();
-        SpiffeIdMatcher allowed = compiled.allowed;
         if (!compiled.rules.isEmpty()) {
             if (isAmbiguous(request.path())) {
                 return Decision.deny("the request path is not in canonical form");
@@ -85,7 +86,11 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
                 }
             }
         }
-        return allowed.isAny() ? Decision.allow() : Decision.of(request, allowed);
+        if (compiled.allowed != null) {
+            return Decision.of(request, compiled.allowed);
+        }
+        return compiled.settings.leavesUnmatchedUnchecked() ? Decision.allow()
+                : Decision.deny("no rule allows the request");
     }
 
     private Compiled compiled() {
@@ -96,8 +101,8 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         }
         if (opens(last.settings, now)) {
             if (!now.equals(this.refused.getAndSet(now))) {
-                log.warn("Ignoring the new mTLS authorization rules, whose empty allowed-ids would accept any SPIFFE ID "
-                        + "where the previous ones did not; restart the application to accept any SPIFFE ID: " + now);
+                log.warn("Ignoring the new mTLS authorization rules, which would stop checking requests that the "
+                        + "previous ones checked; restart the application to apply them: " + now);
             }
             return last;
         }
@@ -115,11 +120,10 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         }
     }
 
-    // An empty list accepts any SPIFFE ID, so a refresh may not empty one; only a restart can open the application.
+    // Only a restart may stop checking requests: a refresh can neither open the fallback nor drop every rule.
     private static boolean opens(Settings last, Settings now) {
-        boolean allOpen = now.rules().isEmpty() && now.allowedIds().isEmpty();
-        boolean wasOpen = last.rules().isEmpty() && last.allowedIds().isEmpty();
-        return (!last.allowedIds().isEmpty() && now.allowedIds().isEmpty()) || (allOpen && !wasOpen);
+        return now.leavesUnmatchedUnchecked()
+                && (!last.leavesUnmatchedUnchecked() || (now.rules().isEmpty() && !last.rules().isEmpty()));
     }
 
     private static boolean isAmbiguous(String path) {
@@ -136,9 +140,11 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
      * What the policy enforces.
      *
      * @param rules      the rules per path, in the order they are tried
-     * @param allowedIds the SPIFFE ID patterns for a request that matches no rule; empty allows any request
+     * @param allowedIds the SPIFFE ID patterns for a request that matches no rule
+     * @param unmatched  what happens to a request that matches no rule when {@code allowedIds} is empty; {@code null}
+     *                   when it is not set, which rules without {@code allowedIds} do not accept
      */
-    public record Settings(List<Rule> rules, List<String> allowedIds) {
+    public record Settings(List<Rule> rules, List<String> allowedIds, SpiffeUnmatchedRequests unmatched) {
 
         /**
          * Creates settings from copies of the lists, so they can be compared with later ones.
@@ -146,6 +152,11 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         public Settings {
             rules = List.copyOf(rules);
             allowedIds = List.copyOf(allowedIds);
+        }
+
+        private boolean leavesUnmatchedUnchecked() {
+            return this.allowedIds.isEmpty()
+                    && (this.rules.isEmpty() || this.unmatched == SpiffeUnmatchedRequests.ALLOW);
         }
     }
 
@@ -175,14 +186,23 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
 
         private final List<CompiledRule> rules;
 
+        /** The general list, or {@code null} when there is none. */
         private final SpiffeIdMatcher allowed;
 
         Compiled(Settings settings) {
             this.settings = settings;
             this.rules = settings.rules().stream().map(CompiledRule::new).toList();
-            // No general list means no check here; the matcher itself never reads an empty list as any.
-            this.allowed = settings.allowedIds().isEmpty() ? SpiffeIdMatcher.any()
-                    : SpiffeIdMatcher.of(settings.allowedIds());
+            this.allowed = settings.allowedIds().isEmpty() ? null : SpiffeIdMatcher.of(settings.allowedIds());
+            boolean fallbackNeeded = !this.rules.isEmpty() && this.allowed == null;
+            if (fallbackNeeded && settings.unmatched() == null) {
+                throw new IllegalArgumentException("spiffe.mtls.server.rules is set, but nothing decides on requests "
+                        + "that no rule matches: set spiffe.mtls.server.allowed-ids, or set "
+                        + "spiffe.mtls.server.unmatched-requests to deny or allow");
+            }
+            if (!fallbackNeeded && settings.unmatched() != null) {
+                throw new IllegalArgumentException("spiffe.mtls.server.unmatched-requests only applies to "
+                        + "spiffe.mtls.server.rules without spiffe.mtls.server.allowed-ids: remove it");
+            }
         }
     }
 
