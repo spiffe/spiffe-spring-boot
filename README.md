@@ -164,6 +164,7 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 | `spiffe.mtls.server.allowed-ids` | — (off) | Caller allow-list enforced by the web filter |
 | `spiffe.mtls.server.mode` | `enforce` | `audit` lets through what the allow-list would refuse and logs it, once a minute per caller, to try an allow-list before enforcing it |
 | `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Caller allow-list per path and method, tried in order before `allowed-ids` |
+| `spiffe.mtls.server.unmatched-requests` | — | `deny` or `allow` a request that no rule matches; required with rules and no `allowed-ids` |
 | `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/**,<error path>` | Paths the filter never blocks, with `spring.mvc.servlet.path` if set. The default follows `management.endpoints.web.base-path` (`/actuator`) and `server.error.path` (`/error`) |
 | `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |

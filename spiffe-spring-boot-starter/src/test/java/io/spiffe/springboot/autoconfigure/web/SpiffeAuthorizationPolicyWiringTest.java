@@ -54,7 +54,8 @@ class SpiffeAuthorizationPolicyWiringTest {
         this.servlet.run(context -> assertThat(allowsStranger(context)).isTrue());
         this.servlet.withPropertyValues("spiffe.mtls.server.rules[0].paths=/admin/**",
                 "spiffe.mtls.server.rules[0].methods=POST,DELETE",
-                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ns/ops/*")
+                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ns/ops/*",
+                "spiffe.mtls.server.unmatched-requests=allow")
                 .run(context -> assertThat(allowsStranger(context)).isFalse());
         this.reactive.withPropertyValues("spiffe.mtls.server.allowed-ids=spiffe://example.org")
                 .run(context -> assertThat(allowsStranger(context)).isFalse());
@@ -114,6 +115,19 @@ class SpiffeAuthorizationPolicyWiringTest {
             assertThat(context).hasFailed();
             assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
                     .hasMessageContaining("at least one path");
+        });
+    }
+
+    @Test
+    @DisplayName("rules that do not say what happens to other requests fail startup")
+    void rulesWithoutFallback() {
+        String[] rule = { "spiffe.mtls.server.rules[0].paths=/admin/**",
+                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org" };
+        this.servlet.withPropertyValues(rule).run(context -> assertThat(context).hasFailed());
+        this.reactive.withPropertyValues(rule).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
+                    .hasMessageContaining("set spiffe.mtls.server.unmatched-requests to deny or allow");
         });
     }
 

@@ -53,11 +53,11 @@ class SpiffePeerAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("no allow-list: records the peer and lets everyone through")
-    void open() throws Exception {
+    @DisplayName("an allow-list of any SPIFFE ID: records the peer, and refuses a caller without a certificate")
+    void any() throws Exception {
         assertThat(run(SpiffeIdMatcher.any(), "/x", this.pki.issue("spiffe://example.org/a").chain()).getStatus())
                 .isEqualTo(200);
-        assertThat(run(SpiffeIdMatcher.any(), "/x", null).getStatus()).isEqualTo(200);
+        assertThat(run(SpiffeIdMatcher.any(), "/x", null).getStatus()).isEqualTo(401);
     }
 
     @Test

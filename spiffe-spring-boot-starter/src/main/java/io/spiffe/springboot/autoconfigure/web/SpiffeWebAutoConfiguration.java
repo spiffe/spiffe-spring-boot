@@ -76,7 +76,7 @@ public class SpiffeWebAutoConfiguration {
                     server.getRules().stream().map(rule -> new SpiffeRuleAuthorizationPolicy.Rule(
                             withoutServletPath(rule.getPaths(), servletPath),
                             rule.getMethods(), rule.getAllowedIds())).toList(),
-                    server.getAllowedIds()));
+                    server.getAllowedIds(), server.getUnmatchedRequests()));
         }
     }
 
