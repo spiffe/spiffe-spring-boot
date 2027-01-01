@@ -104,6 +104,14 @@ public final class TestPki {
         return issue(notBefore, notAfter, new GeneralName(GeneralName.uniformResourceIdentifier, spiffeId));
     }
 
+    /** An SVID that also names a host, as a company CA's server certificate might. */
+    public Issued issueWithDnsSan(String spiffeId, String dnsName) {
+        Instant now = Instant.now();
+        return issue(now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)),
+                new GeneralName(GeneralName.uniformResourceIdentifier, spiffeId),
+                new GeneralName(GeneralName.dNSName, dnsName));
+    }
+
     /** A leaf with a DNS SAN only, which is not an SVID at all. */
     public Issued issueWithoutUriSan() {
         Instant now = Instant.now();

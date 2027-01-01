@@ -61,6 +61,10 @@ Not covered:
 
 No. Tomcat, Jetty, Reactor Netty and the HTTP clients read the current SVID at every handshake. The `spiffe` health indicator goes DOWN if no new SVID arrives in time (`spiffe.health.min-remaining-ratio`), so you hear about a stalled rotation before the certificate expires.
 
+### My server verifies client certificates with a company CA. Can the app still call SPIFFE workloads? { #company-mtls }
+
+Yes. The server keeps its company bundle and `client-auth`, and the app's clients use the `spiffe` bundle for their outgoing calls. Incoming client certificates then identify no SPIFFE caller anywhere in the app, so `@SpiffePeer` answers `401`, and startup fails if `spiffe.mtls.server` authorizes callers by SPIFFE ID ([details](features.md#client-certificate-check)). To authorize SPIFFE callers, the app's servers must verify client certificates with SPIFFE bundles.
+
 ### Can Kafka, RabbitMQ, Redis or MongoDB clients use the `spiffe` bundle? { #other-clients }
 
 Spring Boot reads the bundle once, when it builds the client; none of these integrations listens for bundle updates. What matters is what it reads. The bundle's SSL context and its managers read the current SVID at every handshake, so a client built from them follows rotation; its key store is a copy of the SVID it was built from. The starter's tests check both: an SSL context and a key manager taken before a rotation present the new SVID, and the key store keeps the first one.

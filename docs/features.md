@@ -105,11 +105,17 @@ spiffe:
 - A SPIFFE ID that is not allowed: `403 Forbidden`.
 - An empty list enforces nothing unless [rules](#authorization-rules) are set; the filter still records the caller for [`@SpiffePeer`](#spiffe-peer).
 
-### Client certificates must be verified by a SPIFFE bundle { #client-certificate-check }
+### Client certificates verified by another CA { #client-certificate-check }
 
-The filter, [`@SpiffePeer`](#spiffe-peer) and [Spring Security](#spring-security) trust the SPIFFE ID of any client certificate that the server accepted. A server whose trust store also holds another CA, such as a company one, would let that CA's certificates claim any SPIFFE ID. So when a server asks for client certificates (`client-auth` set to `want` or `need`), startup fails unless every bundle it serves is a SPIFFE bundle: `spiffe` or one of `spiffe.ssl.bundles.<name>`. This covers `server.ssl.bundle`, each `server.ssl.server-name-bundles` entry and, on a separate management port, `management.server.ssl`, on Tomcat, Jetty and Reactor Netty. Key material set directly in `server.ssl` (key store or certificate properties) fails too. With `client-auth=none` no client certificate is read and any bundle is fine.
+The filter, [`@SpiffePeer`](#spiffe-peer) and [Spring Security](#spring-security) read the SPIFFE ID of a client certificate that the server accepted. That ID can be trusted only when a bundle of its trust domain verified the certificate: a server whose trust store holds another CA, such as a company one, would let that CA's certificates claim any SPIFFE ID. The starter therefore checks every server that asks for client certificates (`client-auth` set to `want` or `need`). When it verifies them with a bundle that is not a SPIFFE bundle (neither `spiffe` nor one of `spiffe.ssl.bundles.<name>`), or with key material set directly in `server.ssl` (key store or certificate properties):
 
-The check runs whenever the filter does, with or without an allow-list. It cannot see TLS that is configured outside Spring Boot's server properties, such as a connector added by hand.
+- if the application authorizes callers by SPIFFE ID, with `spiffe.mtls.server.allowed-ids`, `spiffe.mtls.server.rules` or its own `SpiffeAuthorizationPolicy` bean, it does not start;
+- if the server also serves SPIFFE bundles, through `server.ssl.server-name-bundles`, it does not start;
+- otherwise it starts, logs this at INFO, and client certificates identify no SPIFFE caller anywhere in the application: the peer filter records none, [`@SpiffePeer`](#spiffe-peer) answers `401` and [Spring Security](#spring-security)'s SPIFFE X.509 authentication authenticates nobody. The server's TLS, its own authentication of the company certificates and the application's outgoing SPIFFE calls work as usual.
+
+This is application-wide: a management port that verifies client certificates with a company CA also stops the main server from identifying SPIFFE callers. The check covers `server.ssl.bundle`, each `server.ssl.server-name-bundles` entry and, on a separate management port, `management.server.ssl`, on Tomcat, Jetty and Reactor Netty. With `client-auth=none` no client certificate is read and any bundle is fine.
+
+The check runs whenever the filter does. It cannot see TLS that is configured outside Spring Boot's server properties, such as a connector added by hand. A peer filter you create yourself identifies callers unless you pass it the `SpiffeClientCertificateTrust` bean with `setClientCertificatesTrusted`.
 
 ### Trying an allow-list before enforcing it { #audit-mode }
 
@@ -277,7 +283,7 @@ void report() { ... }
 void sync() { ... }
 ```
 
-To wire X.509 authentication yourself, the `SpiffeIdX509PrincipalExtractor` bean is still there for `http.x509(x509 -> x509.x509PrincipalExtractor(extractor))`. It reads the ID without verifying the certificate, so it exists only when the starter checks the server's TLS at startup; an instance created by hand has no such check.
+To wire X.509 authentication yourself, the `SpiffeIdX509PrincipalExtractor` bean is still there for `http.x509(x509 -> x509.x509PrincipalExtractor(extractor))`. It reads the ID without verifying the certificate, so it exists only when the starter checks the server's TLS at startup, and it authenticates nobody when a server [verifies client certificates with another CA](#client-certificate-check); an instance created by hand has no such check.
 
 ## JWT-SVIDs on outbound calls { #jwt-svid-client }
 
@@ -441,7 +447,7 @@ These startup failures are reported the Spring Boot way, as a description and an
 - no SVID arrived from the Workload API within `spiffe.workload-api.init-timeout`, or the configured socket address is invalid;
 - something uses the `spiffe` SSL bundle, for example `server.ssl.bundle=spiffe`, but the bundle was never registered, because no Workload API socket was found or `spiffe.enabled` or `spiffe.ssl.enabled` is `false`;
 - Tomcat serves the `spiffe` bundle on a Spring Boot version that drops its SSL context on bundle updates;
-- a server asks for client certificates without verifying them with a SPIFFE bundle (see [above](#client-certificate-check)).
+- a server verifies client certificates with a bundle that is not a SPIFFE bundle while the application authorizes callers by SPIFFE ID, or while the same server also serves SPIFFE bundles (see [above](#client-certificate-check)).
 
 ## Replacing the starter's beans { #replacing-beans }
 

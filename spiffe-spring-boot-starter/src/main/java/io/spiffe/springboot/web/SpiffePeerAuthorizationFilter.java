@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 /**
  * Records the mTLS caller's SPIFFE ID on the request and asks the {@link SpiffeAuthorizationPolicy} whether the
@@ -45,6 +46,8 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     private static final String CERTIFICATE_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
     private final SpiffePeerEnforcement enforcement;
+
+    private volatile BooleanSupplier trusted = () -> true;
 
     private volatile String servletPath = "";
 
@@ -97,6 +100,20 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     }
 
     /**
+     * Sets whether client certificates may identify callers; they always may by default.
+     * <p>
+     * While {@code trusted} returns {@code false}, the filter reads no client certificate: every request is treated
+     * as coming from a caller without an X.509-SVID. The auto-configuration passes a supplier that turns {@code false}
+     * when a server asks for client certificates without verifying them with a SPIFFE bundle.
+     *
+     * @param trusted whether client certificates may identify callers, asked on every request
+     * @throws NullPointerException if {@code trusted} is null
+     */
+    public void setClientCertificatesTrusted(BooleanSupplier trusted) {
+        this.trusted = Objects.requireNonNull(trusted, "trusted");
+    }
+
+    /**
      * Sets the path Spring MVC's {@code DispatcherServlet} is mapped to (the prefix of Spring Boot's
      * {@code DispatcherServletPath}, such as {@code spring.mvc.servlet.path}), which is not part of the paths its
      * controllers and the policy use. The excluded paths include it.
@@ -113,7 +130,8 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<SpiffeId> peer = SpiffePeers.fromChain(request.getAttribute(CERTIFICATE_ATTRIBUTE));
+        Optional<SpiffeId> peer = this.trusted.getAsBoolean()
+                ? SpiffePeers.fromChain(request.getAttribute(CERTIFICATE_ATTRIBUTE)) : Optional.empty();
         peer.ifPresent(id -> request.setAttribute(SpiffePeers.ATTRIBUTE, id));
         String applicationPath = request.getRequestURI().substring(request.getContextPath().length());
         String path = applicationPath;

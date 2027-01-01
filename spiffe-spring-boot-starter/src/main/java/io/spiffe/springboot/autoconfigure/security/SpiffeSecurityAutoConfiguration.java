@@ -5,7 +5,9 @@ import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.security.SpiffeAuthorization;
 import io.spiffe.springboot.security.SpiffeHttpConfigurer;
 import io.spiffe.springboot.security.SpiffeIdX509PrincipalExtractor;
+import io.spiffe.springboot.web.internal.SpiffeClientCertificateTrust;
 import io.spiffe.springboot.security.SpiffeServerHttpSecurity;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -31,16 +33,19 @@ public class SpiffeSecurityAutoConfiguration {
      * Creates the {@link SpiffeIdX509PrincipalExtractor} bean.
      * <p>
      * Needs a {@link SpiffeIdentitySource}, as the startup check that the server verifies client certificates with a
-     * SPIFFE bundle does. Backs off when the application already defines a bean of type
-     * {@link SpiffeIdX509PrincipalExtractor}.
+     * SPIFFE bundle does, and refuses every certificate once a server asks for client certificates without a SPIFFE
+     * bundle. Backs off when the application already defines a bean of type {@link SpiffeIdX509PrincipalExtractor}.
      *
+     * @param trust whether client certificates may identify callers; absent outside a web application
      * @return the X.509 principal extractor that uses the peer's SPIFFE ID as the principal name
      */
     @Bean
     @ConditionalOnBean(SpiffeIdentitySource.class)
     @ConditionalOnMissingBean
-    public SpiffeIdX509PrincipalExtractor spiffeIdX509PrincipalExtractor() {
-        return new SpiffeIdX509PrincipalExtractor();
+    public SpiffeIdX509PrincipalExtractor spiffeIdX509PrincipalExtractor(
+            ObjectProvider<SpiffeClientCertificateTrust> trust) {
+        SpiffeClientCertificateTrust shared = trust.getIfAvailable();
+        return shared != null ? new SpiffeIdX509PrincipalExtractor(shared) : new SpiffeIdX509PrincipalExtractor();
     }
 
     /**

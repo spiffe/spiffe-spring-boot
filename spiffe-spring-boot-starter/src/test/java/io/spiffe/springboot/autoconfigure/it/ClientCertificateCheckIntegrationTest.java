@@ -5,6 +5,7 @@ import io.spiffe.provider.SpiffeTrustManager;
 import io.spiffe.springboot.autoconfigure.diagnostics.internal.SpiffeStartupFailureAnalyzer;
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import io.spiffe.springboot.security.SpiffeHttpConfigurer;
+import io.spiffe.springboot.security.SpiffeIdX509PrincipalExtractor;
 import io.spiffe.springboot.security.SpiffeServerHttpSecurity;
 import io.spiffe.springboot.test.TestIdentitySource;
 import io.spiffe.springboot.test.TestPki;
@@ -20,6 +21,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
@@ -58,7 +60,9 @@ class ClientCertificateCheckIntegrationTest {
     /** A CA the server's own TLS configuration trusts; its name is the one an attacker would pick. */
     private static final TestPki COMPANY = TestPki.forTrustDomain("example.org");
 
-    private static final TestPki.Issued COMPANY_SERVER = COMPANY.issue(MtlsTestApplication.SERVER_ID);
+    // With a DNS SAN, so Jetty's SNI host check accepts it.
+    private static final TestPki.Issued COMPANY_SERVER = COMPANY.issueWithDnsSan(MtlsTestApplication.SERVER_ID,
+            "localhost");
 
     private static final List<String> COMPANY_BUNDLE = List.of(
             "--spring.ssl.bundle.pem.company.keystore.certificate=" + COMPANY_SERVER.chainPem(),
@@ -67,47 +71,87 @@ class ClientCertificateCheckIntegrationTest {
 
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({ "tomcat, want", "tomcat, need", "jetty, want", "netty, want", "netty, need" })
-    @DisplayName("client-auth with a server bundle that is not a SPIFFE bundle stops startup")
-    void otherServerBundle(String server, String clientAuth) {
-        assertThatThrownBy(() -> run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=company",
-                "--server.ssl.client-auth=" + clientAuth)).close())
-                .rootCause().hasMessage("server.ssl.client-auth=" + clientAuth + " asks for client certificates, but"
-                        + " server.ssl.bundle=company is not a SPIFFE bundle");
+    @DisplayName("a server on another CA's bundle starts, and no client certificate identifies a SPIFFE caller")
+    void otherServerBundle(String server, String clientAuth) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=company",
+                "--server.ssl.client-auth=" + clientAuth))) {
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/hello")).startsWith("401");
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/hello")).startsWith("401");
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/actuator-like/ping"))
+                    .isEqualTo("200 pong");
+        }
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({ "tomcat, spiffe.mtls.server.allowed-ids=" + BOB,
+            "jetty, spiffe.mtls.server.rules[0].paths=/hello",
+            "netty, spiffe.mtls.server.allowed-ids=" + BOB })
+    @DisplayName("a server on another CA's bundle with SPIFFE authorization to enforce stops startup")
+    void otherServerBundleWithAuthorization(String server, String authorization) {
+        List<String> arguments = with(COMPANY_BUNDLE, "--server.ssl.bundle=company", "--server.ssl.client-auth=want",
+                "--" + authorization);
+        if (authorization.contains(".rules[0]")) {
+            arguments.add("--spiffe.mtls.server.rules[0].allowed-ids=" + BOB);
+        }
+        assertThatThrownBy(() -> run(server, arguments).close())
+                .rootCause().hasMessage("server.ssl.client-auth=want asks for client certificates, but"
+                        + " server.ssl.bundle=company is not a SPIFFE bundle, and spiffe.mtls.server authorizes callers"
+                        + " by SPIFFE ID");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "tomcat", "jetty", "netty" })
-    @DisplayName("client-auth with key material set directly in server.ssl, not in a bundle, stops startup")
-    void noBundle(String server) {
-        assertThatThrownBy(() -> run(server, List.of("--server.ssl.certificate=" + COMPANY_SERVER.chainPem(),
+    @DisplayName("key material set directly in server.ssl is treated as another CA's bundle")
+    void noBundle(String server) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, List.of(
+                "--server.ssl.certificate=" + COMPANY_SERVER.chainPem(),
                 "--server.ssl.certificate-private-key=" + COMPANY_SERVER.keyPem(),
-                "--server.ssl.trust-certificate=" + COMPANY.caPem(), "--server.ssl.client-auth=want")).close())
-                .rootCause().hasMessageContaining("server.ssl.bundle is not set");
+                "--server.ssl.trust-certificate=" + COMPANY.caPem(), "--server.ssl.client-auth=want"))) {
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/hello")).startsWith("401");
+        }
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "tomcat", "netty" })
-    @DisplayName("client-auth with a server-name bundle that is not a SPIFFE bundle stops startup")
+    @DisplayName("a server that mixes SPIFFE and other bundles stops startup")
     void otherServerNameBundle(String server) {
         assertThatThrownBy(() -> run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
                 "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
                 "--server.ssl.server-name-bundles[0].bundle=company", "--server.ssl.client-auth=need")).close())
-                .rootCause().hasMessageContaining("server.ssl.server-name-bundles (legacy.example.org)=company is not");
+                .rootCause().hasMessageContaining("server.ssl.server-name-bundles (legacy.example.org)=company is not")
+                .hasMessageContaining("while other bundles of this server are SPIFFE bundles");
     }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "tomcat, servlet", "jetty, servlet", "netty, reactive" })
-    @DisplayName("client-auth on a separate management port with a bundle that is not a SPIFFE bundle stops startup")
+    @DisplayName("a management port on another CA's bundle stops startup when SPIFFE authorization is configured")
     void otherManagementBundle(String server, String type) {
         assertThatThrownBy(() -> new SpringApplicationBuilder(MtlsTestApplication.class).run(with(COMPANY_BUNDLE,
                 "--spring.main.web-application-type=" + type, "--server.port=0", "--management.server.port=0",
                 "--management.server.ssl.bundle=company", "--management.server.ssl.client-auth=want",
+                "--spiffe.mtls.server.allowed-ids=" + BOB,
                 "--" + ManagementPortMtlsIntegrationTest.excludes(server)).toArray(String[]::new)).close())
-                .rootCause().hasMessage("management.server.ssl.client-auth=want asks for client certificates, but"
-                        + " management.server.ssl.bundle=company is not a SPIFFE bundle")
+                .rootCause().hasMessageStartingWith("management.server.ssl.client-auth=want asks for client"
+                        + " certificates, but management.server.ssl.bundle=company is not a SPIFFE bundle")
                 .satisfies(ex -> assertThat(new SpiffeStartupFailureAnalyzer().analyze(ex).getAction()).contains(
                         "management.server.ssl.bundle", "spiffe.ssl.bundles.<name>",
-                        "management.server.ssl.client-auth=none"));
+                        "remove the SPIFFE authorization"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "tomcat, 403", "netty, 401" })
+    @DisplayName("on another CA's bundle, Spring Security's SPIFFE X.509 authenticates nobody, forged or not")
+    void springSecurityOnOtherBundle(String server, String refused) throws Exception {
+        List<String> arguments = with(COMPANY_BUNDLE, "--server.port=0", "--server.ssl.bundle=company",
+                "--server.ssl.client-auth=want",
+                "--spring.main.web-application-type=" + (server.equals("netty") ? "reactive" : "servlet"));
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(SecurityApplication.class)
+                .run(arguments.toArray(String[]::new))) {
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
+            assertThatThrownBy(() -> context.getBean(SpiffeIdX509PrincipalExtractor.class)
+                    .extractPrincipal(HOME.issue(BOB).leaf())).isInstanceOf(BadCredentialsException.class);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

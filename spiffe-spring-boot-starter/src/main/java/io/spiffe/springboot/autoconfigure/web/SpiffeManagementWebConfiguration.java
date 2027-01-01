@@ -1,6 +1,9 @@
 package io.spiffe.springboot.autoconfigure.web;
 
+import io.spiffe.springboot.autoconfigure.SpiffeProperties;
 import io.spiffe.springboot.core.SpiffeIdentitySource;
+import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
+import io.spiffe.springboot.web.internal.SpiffeClientCertificateTrust;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration;
@@ -27,8 +30,11 @@ import org.springframework.context.annotation.Configuration;
 class SpiffeManagementWebConfiguration {
 
     @Bean
-    SpiffeClientCertificateCheck spiffeManagementClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
-        return new SpiffeClientCertificateCheck("management.server.ssl", bundles, false);
+    SpiffeClientCertificateCheck spiffeManagementClientCertificateCheck(ObjectProvider<SslBundles> bundles,
+            SpiffeClientCertificateTrust trust, SpiffeProperties properties,
+            ObjectProvider<SpiffeAuthorizationPolicy> policy) {
+        return new SpiffeClientCertificateCheck("management.server.ssl", bundles, false, trust,
+                SpiffeWebAutoConfiguration.authorizes(properties, policy));
     }
 
     @Configuration(proxyBeanMethods = false)

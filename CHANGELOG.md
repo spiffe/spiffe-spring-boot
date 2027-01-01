@@ -13,10 +13,11 @@ First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workl
   `RestTemplate` and `WebClient`; peers are verified by SPIFFE ID, also on resumed TLS sessions
   (except by the Reactor Netty client; see the README's known limitations). With a SPIFFE bundle, the main server's
   `server.ssl.client-auth` defaults to `need`.
-- **Client certificates verified by SPIFFE bundles only**: an application whose server asks for client certificates
-  (`client-auth` `want` or `need`) on a bundle that is not a SPIFFE bundle, or on key material set directly in
-  `server.ssl`, no longer starts, management port included; Spring Security's SPIFFE X.509 authentication trusts only
-  callers the peer filter recorded. An X.509-SVID must carry exactly one URI SAN, and the `spiffe` bundle's trust
+- **SPIFFE IDs only from SPIFFE bundles**: when a server asks for client certificates (`client-auth` `want` or
+  `need`) on a bundle that is not a SPIFFE bundle, or on key material set directly in `server.ssl`, management port
+  included, client certificates identify no SPIFFE caller anywhere in the application; such an application does not
+  start if it authorizes callers by SPIFFE ID or the server mixes SPIFFE and other bundles. Spring Security's SPIFFE
+  X.509 authentication trusts only callers the peer filter recorded. An X.509-SVID must carry exactly one URI SAN, and the `spiffe` bundle's trust
   store holds the workload's own trust domain only (SPIFFE Federation).
 - **Authorization by SPIFFE ID**: allow-lists, rules per path that deny unmatched requests unless you allow them, an audit
   mode, `@SpiffePeer`, and Spring Security integration for servlet and WebFlux applications.
