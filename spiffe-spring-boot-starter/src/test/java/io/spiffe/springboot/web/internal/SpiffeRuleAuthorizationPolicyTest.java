@@ -147,11 +147,14 @@ class SpiffeRuleAuthorizationPolicyTest {
     }
 
     @Test
-    @DisplayName("the choice for unmatched requests is required where it is needed, and refused where it does nothing")
-    void unmatchedRequestsMustBeUnambiguous() {
+    @DisplayName("unmatched requests are denied unless allowed, and the choice is refused where it does nothing")
+    void unmatchedRequestsDefaultToDeny() {
         List<Rule> rules = List.of(new Rule(List.of("/admin/**"), List.of(), List.of(OPS)));
-        for (Settings settings : List.of(new Settings(rules, List.of(), null),
-                new Settings(rules, List.of(APP), SpiffeUnmatchedRequests.ALLOW),
+        SpiffeRuleAuthorizationPolicy unset = new SpiffeRuleAuthorizationPolicy(new Settings(rules, List.of(), null));
+        assertThat(unset.authorize(new Request(SpiffeId.parse(APP), "GET", "/catalog")).allowed()).isFalse();
+        assertThat(unset.authorize(new Request(null, "GET", "/catalog")).allowed()).isFalse();
+        assertThat(unset.authorize(new Request(SpiffeId.parse(OPS), "GET", "/admin/users")).allowed()).isTrue();
+        for (Settings settings : List.of(new Settings(rules, List.of(APP), SpiffeUnmatchedRequests.ALLOW),
                 new Settings(List.of(), List.of(), SpiffeUnmatchedRequests.DENY))) {
             assertThatThrownBy(() -> new SpiffeRuleAuthorizationPolicy(settings)).as(settings.toString())
                     .isInstanceOf(IllegalArgumentException.class)

@@ -44,14 +44,15 @@ The TLS handshake checks that the certificate has not expired. The startup check
 
 ### 3. Access is closed unless you open it { #fail-closed }
 
+- With a SPIFFE bundle on the main server, a caller without a client certificate cannot complete the TLS handshake unless `server.ssl.client-auth` is set to `want` or `none`.
 - `*` means any authenticated SPIFFE ID. A caller without an SVID gets a `401`.
-- With `spiffe.mtls.server.rules` but no `allowed-ids`, you must say what happens to a request that no rule matches; the application does not start otherwise.
+- With `spiffe.mtls.server.rules` but no `allowed-ids`, a request that no rule matches is refused unless `spiffe.mtls.server.unmatched-requests=allow`.
 - An invalid pattern stops startup.
 - By default, only the health endpoints are exempt from peer authorization.
 
 Three settings leave requests unchecked, and all are your choice:
 
-- With neither `spiffe.mtls.server.allowed-ids` nor `rules`, there is no HTTP check. The `spiffe` SSL bundle still applies `spiffe.ssl.allowed-ids` to every client certificate, but a caller without one gets in unless `server.ssl.client-auth=need`.
+- With neither `spiffe.mtls.server.allowed-ids` nor `rules`, there is no HTTP check. The `spiffe` SSL bundle still applies `spiffe.ssl.allowed-ids` to every client certificate, but a caller without one gets in when `server.ssl.client-auth` is set to `want` or `none`.
 - With `rules` and `spiffe.mtls.server.unmatched-requests=allow`, a request that no rule matches gets in unchecked.
 - [Audit mode](features.md#audit-mode) logs the requests it would refuse, and lets them through.
 
@@ -102,7 +103,7 @@ Each guarantee has tests that try to break it, against a running server where a 
 |-------------------|-----------------------------------------------------|
 | [1](#spiffe-trust) | A certificate with an allowed SPIFFE ID from another CA the server trusts: the application must not start with `client-auth=want` or `need` on a bundle that is not a SPIFFE bundle, on `server.ssl.bundle`, a server-name bundle or the management port, with or without an allow-list; with `spiffe.enabled=false`, Spring Security must authenticate no workload. An X.509-SVID with two URI SANs; a federated partner's certificate, or JWT-SVID, with an ID of the local trust domain |
 | [2](#rotation) | A caller outside `spiffe.ssl.allowed-ids` connecting during a rotation, on the lowest supported Spring Boot version of each line; a new connection and a resumed session from an authority that was removed, also when the update has no SVID matching the hint |
-| [3](#fail-closed) | No client certificate, with `client-auth=want` and `*`; rules without a choice for unmatched requests; an Actuator endpoint other than health, without an SVID |
+| [3](#fail-closed) | No client certificate on the main server with a SPIFFE bundle and `client-auth` unset, on Tomcat, Jetty and Reactor Netty; no client certificate, with `client-auth=want` and `*`; a request that no rule matches, with rules and `unmatched-requests` unset; an Actuator endpoint other than health, without an SVID |
 | [4](#same-request) | `/api/admin/x` against a rule for `/admin/**` with `spring.mvc.servlet.path=/api`; `/%61dmin/x`, `/admin;v=1/x`, `%2F` and `%2e%2e`; `POST` with `_method=DELETE` against a rule for `DELETE`; `HEAD` against a rule for `GET` |
 | [5](#no-leaks) | A valid token from a caller that is not allowed, a token for another audience and a forged token: no response names an allowed ID, a pattern or an audience |
 | [6](#outgoing) | A server whose SPIFFE ID is not allowed; a JWT-SVID for an `http://` URL without the opt-in |

@@ -428,15 +428,15 @@ public class SpiffeProperties {
             private List<Rule> rules = new ArrayList<>();
 
             /**
-             * What happens to a request that no rule matches: deny refuses it, allow lets it through unchecked.
-             * Required when rules are set without allowed-ids.
+             * What happens to a request that no rule matches, when rules are set without allowed-ids: deny refuses it,
+             * allow lets it through unchecked.
              */
             private SpiffeUnmatchedRequests unmatchedRequests;
 
             /**
              * Returns what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
              *
-             * @return the choice, or {@code null} when it is not set
+             * @return the choice, or {@code null} when it is not set, which denies
              */
             public SpiffeUnmatchedRequests getUnmatchedRequests() {
                 return this.unmatchedRequests;
@@ -445,8 +445,8 @@ public class SpiffeProperties {
             /**
              * Sets what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
              *
-             * @param unmatchedRequests the choice; required when there are rules and no {@code allowed-ids}, and
-             *                          refused at startup otherwise
+             * @param unmatchedRequests the choice; it applies to rules without {@code allowed-ids}, and is refused at
+             *                          startup otherwise
              */
             public void setUnmatchedRequests(SpiffeUnmatchedRequests unmatchedRequests) {
                 this.unmatchedRequests = unmatchedRequests;

@@ -92,7 +92,7 @@ public class SpiffeWebAutoConfiguration {
 
         @Bean
         SpiffeClientCertificateCheck spiffeClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
-            return new SpiffeClientCertificateCheck("server.ssl", bundles);
+            return new SpiffeClientCertificateCheck("server.ssl", bundles, true);
         }
     }
 

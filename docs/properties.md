@@ -31,7 +31,7 @@ Durations accept Spring Boot's usual formats, such as `30s`, `5m` or `1h`. Every
 | `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Path patterns that skip enforcement, such as probes, with spring.mvc.servlet.path if set; defaults to the Actuator health endpoints. |
 | `spiffe.mtls.server.mode` | `enforce` | What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. |
 | `spiffe.mtls.server.rules` | — | Rules per path, tried in order before allowed-ids: the first rule that matches a request decides who may make it. |
-| `spiffe.mtls.server.unmatched-requests` | — | What happens to a request that no rule matches: deny refuses it, allow lets it through unchecked. Required when rules are set without allowed-ids. |
+| `spiffe.mtls.server.unmatched-requests` | `deny` | What happens to a request that no rule matches, when rules are set without allowed-ids: deny refuses it, allow lets it through unchecked. |
 | `spiffe.ssl.allowed-ids` | — | Peer SPIFFE IDs the default bundle accepts; empty means the workload's own trust domain only, \* any. |
 | `spiffe.ssl.bundle-name` | `spiffe` | Name of the default bundle, as used in server.ssl.bundle or spring.http.clients.ssl.bundle. |
 | `spiffe.ssl.bundles.<name>.allowed-ids` | — | Extra named bundles with their own peer allow-list, typically one per upstream service. |

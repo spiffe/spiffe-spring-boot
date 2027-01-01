@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -151,6 +152,62 @@ class ClientCertificateCheckIntegrationTest {
             HttpResponse<String> response = client(HOME.issue(BOB), HOME).send(
                     HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "jetty", "netty" })
+    @DisplayName("with a SPIFFE bundle and no client-auth, the main server needs a client certificate")
+    void needByDefault(String server) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, List.of("--server.ssl.bundle=spiffe",
+                "--spiffe.ssl.allowed-ids=" + BOB + "," + AbstractMtlsServerTest.CAROL,
+                "--spiffe.mtls.server.allowed-ids=" + BOB))) {
+            assertThatThrownBy(() -> get(context, client(null, HOME), "/actuator-like/ping"))
+                    .isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> get(context, client(HOME.issue(AbstractMtlsServerTest.DAVE), HOME), "/hello"))
+                    .isInstanceOf(IOException.class);
+            assertThat(get(context, client(HOME.issue(AbstractMtlsServerTest.CAROL), HOME), "/hello"))
+                    .startsWith("403");
+            assertThat(get(context, client(HOME.issue(BOB), HOME), "/hello")).isEqualTo("200 " + BOB);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "jetty", "netty" })
+    @DisplayName("client-auth=want set explicitly still lets a caller without a client certificate through")
+    void explicitWant(String server) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, List.of("--server.ssl.bundle=spiffe",
+                "--server.ssl.client-auth=want"))) {
+            assertThat(get(context, client(null, HOME), "/actuator-like/ping")).isEqualTo("200 pong");
+            assertThat(get(context, client(HOME.issue(BOB), HOME), "/hello")).isEqualTo("200 " + BOB);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "netty" })
+    @DisplayName("without client-auth, a bundle that is not a SPIFFE bundle keeps Spring Boot's default: none")
+    void otherBundleKeepsBootDefault(String server) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE,
+                "--server.ssl.bundle=company"))) {
+            assertThat(get(context, client(null, COMPANY), "/actuator-like/ping")).isEqualTo("200 pong");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "tomcat, servlet", "jetty, servlet", "netty, reactive" })
+    @DisplayName("the need default stays off the management port, so probes without a certificate reach health")
+    void managementPortKeepsBootDefault(String server, String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=" + type, "--server.port=0", "--server.ssl.bundle=spiffe",
+                "--management.server.port=0", "--management.server.ssl.bundle=spiffe",
+                "--" + ManagementPortMtlsIntegrationTest.excludes(server))) {
+            String url = "https://localhost:" + context.getEnvironment().getProperty("local.management.port")
+                    + "/actuator/health";
+            HttpResponse<String> response = client(null, HOME).send(HttpRequest.newBuilder(URI.create(url)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThatThrownBy(() -> get(context, client(null, HOME), "/actuator-like/ping"))
+                    .isInstanceOf(IOException.class);
         }
     }
 

@@ -1,6 +1,8 @@
 package io.spiffe.springboot.autoconfigure.web;
 
 import io.spiffe.springboot.ssl.SpiffeSslBundle;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.web.server.AbstractConfigurableWebServerFactory;
@@ -12,7 +14,8 @@ import org.springframework.util.StringUtils;
 import java.util.Locale;
 
 /**
- * Stops startup when a server asks for client certificates without verifying them with a SPIFFE bundle.
+ * Stops startup when a server asks for client certificates without verifying them with a SPIFFE bundle, and on the
+ * main server makes {@code need} the default client authentication for a SPIFFE bundle.
  * <p>
  * The peer filter, {@code @SpiffePeer} and Spring Security trust the SPIFFE ID of any client certificate the server
  * accepted, so a server whose trust store holds another CA would let that CA's certificates claim any SPIFFE ID.
@@ -20,13 +23,18 @@ import java.util.Locale;
 final class SpiffeClientCertificateCheck implements WebServerFactoryCustomizer<AbstractConfigurableWebServerFactory>,
         Ordered {
 
+    private static final Log log = LogFactory.getLog(SpiffeClientCertificateCheck.class);
+
     private final String prefix;
 
     private final ObjectProvider<SslBundles> bundles;
 
-    SpiffeClientCertificateCheck(String prefix, ObjectProvider<SslBundles> bundles) {
+    private final boolean needByDefault;
+
+    SpiffeClientCertificateCheck(String prefix, ObjectProvider<SslBundles> bundles, boolean needByDefault) {
         this.prefix = prefix;
         this.bundles = bundles;
+        this.needByDefault = needByDefault;
     }
 
     // After Spring Boot's customizers, which apply server.ssl and management.server.ssl to the factory.
@@ -38,7 +46,15 @@ final class SpiffeClientCertificateCheck implements WebServerFactoryCustomizer<A
     @Override
     public void customize(AbstractConfigurableWebServerFactory factory) {
         Ssl ssl = factory.getSsl();
-        if (!Ssl.isEnabled(ssl) || ssl.getClientAuth() == null || ssl.getClientAuth() == Ssl.ClientAuth.NONE) {
+        if (!Ssl.isEnabled(ssl)) {
+            return;
+        }
+        if (ssl.getClientAuth() == null && this.needByDefault && isSpiffeBundle(ssl.getBundle())) {
+            ssl.setClientAuth(Ssl.ClientAuth.NEED);
+            log.info(this.prefix + ".client-auth is not set: it defaults to need with " + this.prefix + ".bundle="
+                    + ssl.getBundle() + "; set it to want to also accept callers without a client certificate");
+        }
+        if (ssl.getClientAuth() == null || ssl.getClientAuth() == Ssl.ClientAuth.NONE) {
             return;
         }
         String clientAuth = this.prefix + ".client-auth=" + ssl.getClientAuth().name().toLowerCase(Locale.ROOT);
@@ -53,10 +69,14 @@ final class SpiffeClientCertificateCheck implements WebServerFactoryCustomizer<A
             throw new SpiffeClientCertificateException(this.prefix, clientAuth + " asks for client certificates, but "
                     + property + " is not set: key store or certificate properties are not a SPIFFE bundle");
         }
-        SslBundles bundles = this.bundles.getIfAvailable();
-        if (bundles == null || !(bundles.getBundle(name) instanceof SpiffeSslBundle)) {
+        if (!isSpiffeBundle(name)) {
             throw new SpiffeClientCertificateException(this.prefix, clientAuth + " asks for client certificates, but "
                     + property + "=" + name + " is not a SPIFFE bundle");
         }
+    }
+
+    private boolean isSpiffeBundle(String name) {
+        SslBundles bundles = this.bundles.getIfAvailable();
+        return StringUtils.hasText(name) && bundles != null && bundles.getBundle(name) instanceof SpiffeSslBundle;
     }
 }

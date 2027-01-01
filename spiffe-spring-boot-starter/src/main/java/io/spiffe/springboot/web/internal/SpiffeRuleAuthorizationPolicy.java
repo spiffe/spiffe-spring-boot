@@ -23,7 +23,7 @@ import java.util.stream.Stream;
  * <p>
  * The first rule whose paths, and methods if it names any, match the request decides: the caller must present an
  * X.509-SVID with one of that rule's SPIFFE IDs. A request that matches no rule falls to the general list. When that
- * list is empty, {@link SpiffeUnmatchedRequests} decides, and with rules it has to be set. Without rules and without a
+ * list is empty, {@link SpiffeUnmatchedRequests} decides, {@code DENY} unless set. Without rules and without a
  * list there is no check: any request is allowed, with or without an X.509-SVID.
  * <p>
  * Paths are matched the way Spring MVC and WebFlux match them to find a handler: as {@link PathPattern}s, against the
@@ -142,7 +142,7 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
      * @param rules      the rules per path, in the order they are tried
      * @param allowedIds the SPIFFE ID patterns for a request that matches no rule
      * @param unmatched  what happens to a request that matches no rule when {@code allowedIds} is empty; {@code null}
-     *                   when it is not set, which rules without {@code allowedIds} do not accept
+     *                   when it is not set, which denies
      */
     public record Settings(List<Rule> rules, List<String> allowedIds, SpiffeUnmatchedRequests unmatched) {
 
@@ -194,11 +194,6 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
             this.rules = settings.rules().stream().map(CompiledRule::new).toList();
             this.allowed = settings.allowedIds().isEmpty() ? null : SpiffeIdMatcher.of(settings.allowedIds());
             boolean fallbackNeeded = !this.rules.isEmpty() && this.allowed == null;
-            if (fallbackNeeded && settings.unmatched() == null) {
-                throw new IllegalArgumentException("spiffe.mtls.server.rules is set, but nothing decides on requests "
-                        + "that no rule matches: set spiffe.mtls.server.allowed-ids, or set "
-                        + "spiffe.mtls.server.unmatched-requests to deny or allow");
-            }
             if (!fallbackNeeded && settings.unmatched() != null) {
                 throw new IllegalArgumentException("spiffe.mtls.server.unmatched-requests only applies to "
                         + "spiffe.mtls.server.rules without spiffe.mtls.server.allowed-ids: remove it");

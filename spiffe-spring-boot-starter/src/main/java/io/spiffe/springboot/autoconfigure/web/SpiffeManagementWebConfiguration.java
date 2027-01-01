@@ -28,7 +28,7 @@ class SpiffeManagementWebConfiguration {
 
     @Bean
     SpiffeClientCertificateCheck spiffeManagementClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
-        return new SpiffeClientCertificateCheck("management.server.ssl", bundles);
+        return new SpiffeClientCertificateCheck("management.server.ssl", bundles, false);
     }
 
     @Configuration(proxyBeanMethods = false)

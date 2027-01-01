@@ -119,16 +119,19 @@ class SpiffeAuthorizationPolicyWiringTest {
     }
 
     @Test
-    @DisplayName("rules that do not say what happens to other requests fail startup")
-    void rulesWithoutFallback() {
+    @DisplayName("rules without allowed-ids or unmatched-requests refuse the requests that no rule matches")
+    void rulesWithoutFallbackDeny() {
         String[] rule = { "spiffe.mtls.server.rules[0].paths=/admin/**",
-                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org" };
-        this.servlet.withPropertyValues(rule).run(context -> assertThat(context).hasFailed());
-        this.reactive.withPropertyValues(rule).run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
-                    .hasMessageContaining("set spiffe.mtls.server.unmatched-requests to deny or allow");
-        });
+                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ops" };
+        for (var runner : List.of(this.servlet, this.reactive)) {
+            runner.withPropertyValues(rule).run(context -> {
+                SpiffeRuleAuthorizationPolicy policy = context.getBean(SpiffeRuleAuthorizationPolicy.class);
+                assertThat(policy.authorize(new SpiffeAuthorizationPolicy.Request(
+                        SpiffeId.parse("spiffe://example.org/app"), "GET", "/catalog")).allowed()).isFalse();
+                assertThat(policy.authorize(new SpiffeAuthorizationPolicy.Request(null, "GET", "/catalog"))
+                        .allowed()).isFalse();
+            });
+        }
     }
 
     @Test

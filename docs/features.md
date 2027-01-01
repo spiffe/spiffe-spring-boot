@@ -54,6 +54,8 @@ The starter registers a Spring Boot [SSL bundle](https://docs.spring.io/spring-b
 | One `RestClient` | `builder.apply(restClientSsl.fromBundle("spiffe"))` |
 | One `WebClient` | `builder.apply(webClientSsl.fromBundle("spiffe"))` |
 
+On the embedded server, `server.ssl.client-auth` defaults to `need` when `server.ssl.bundle` is a SPIFFE bundle (`spiffe` or one of `spiffe.ssl.bundles.<name>`), unlike Spring Boot's own default of `none`: without a client certificate, neither `spiffe.ssl.allowed-ids` nor the [peer filter](#peer-authorization) could check a caller. Set `want` when some callers have no SVID, such as health probes on the main port or callers that send [JWT-SVIDs](#jwt-svid-resource-server) only, or `none` to not ask for certificates at all. The default applies to the main server only: a separate management port keeps Spring Boot's default, so probes there need no certificate.
+
 The bundle's trust store (`getStores()`) holds your own trust domain's authorities only, as SPIFFE Federation requires; clients that reach peers of federated trust domains must use the bundle's SSL context or managers, as Spring Boot's HTTP clients do.
 
 To restrict which peers the `spiffe` bundle accepts, set `spiffe.ssl.allowed-ids` ([patterns](#id-patterns)). It applies during the TLS handshake on both sides: a server using the bundle refuses other clients, and a client using it refuses other servers. Tomcat, Jetty and Reactor Netty all enforce it. An empty list accepts SVIDs from the workload's own trust domain only, not from the trust domains the agent federates with; `*` accepts any SVID that chains to a trusted bundle. The check also runs when a TLS session is resumed; see the [FAQ](faq.md#resumed-sessions).
@@ -164,7 +166,7 @@ spiffe:
 ```
 
 - Rules are tried in order, and the first whose paths match decides. `allowed-ids` covers what no rule matches.
-- With rules and no `allowed-ids`, set `spiffe.mtls.server.unmatched-requests`: `deny` refuses what no rule matches, `allow` lets it through unchecked, even without an SVID. Startup fails if you set neither, or both.
+- With rules and no `allowed-ids`, `spiffe.mtls.server.unmatched-requests` decides what happens to a request that no rule matches: `deny`, the default, refuses it (`401` without an SVID, `403` with one), `allow` lets it through unchecked, even without an SVID. Startup fails if you set it together with `allowed-ids`, or without rules.
 - `methods` is optional. Above, only the batch job may write orders, and the whole `shop` namespace may read them. `GET` covers `HEAD` too, since Spring MVC and WebFlux answer `HEAD` with the `GET` handler.
 - A rule needs at least one path and at least one ID. Startup fails otherwise.
 - `exclude-paths` comes first: an excluded path is never checked.
@@ -235,7 +237,7 @@ SecurityFilterChain security(HttpSecurity http) throws Exception {
 }
 ```
 
-`spiffe()` makes the caller's SPIFFE ID, read from its client certificate, the authenticated principal: `Authentication.getName()` is the SPIFFE ID. The server must ask for client certificates: `server.ssl.bundle=spiffe` with `server.ssl.client-auth` set to `need`, or to `want` when some callers have none.
+`spiffe()` makes the caller's SPIFFE ID, read from its client certificate, the authenticated principal: `Authentication.getName()` is the SPIFFE ID. The server must ask for client certificates: `server.ssl.bundle=spiffe`, which makes `server.ssl.client-auth` default to `need`, or `want` when some callers have none.
 
 It is built to be added to an application that already has a login:
 

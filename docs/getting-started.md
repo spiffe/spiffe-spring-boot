@@ -51,19 +51,19 @@ dependencies {
 
 ## Step 2: Turn on mutual TLS
 
-Point the server at the `spiffe` SSL bundle the starter registers, and ask clients for their certificate:
+Point the server at the `spiffe` SSL bundle the starter registers:
 
 ```yaml title="application.yaml"
 server:
   ssl:
-    bundle: spiffe        # present our SVID, verify callers against the trust bundle
-    client-auth: need     # every caller must present an SVID
+    bundle: spiffe        # present our SVID, require and verify callers' SVIDs
 ```
 
 ```properties title="application.properties"
 server.ssl.bundle=spiffe
-server.ssl.client-auth=need
 ```
+
+With a SPIFFE bundle, `server.ssl.client-auth` defaults to `need`, so every caller must present an SVID. Set it to `want` if some callers have none, such as health probes or callers that send [JWT-SVIDs](features.md#jwt-svid-resource-server) only.
 
 The server now presents the workload's X.509-SVID and accepts any caller from its own trust domain whose SVID chains to a trusted bundle. When the agent rotates the SVID, the server picks up the new one without a restart. That is all you need to ship. To accept only some callers, add an [allow-list](features.md#peer-authorization) later.
 
