@@ -110,6 +110,21 @@ class ManagementPortMtlsIntegrationTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "tomcat, servlet", "netty, reactive" })
+    @DisplayName("with an Actuator base path of /, the probes on a separate management port answer without an SVID")
+    void rootBasePathOnManagementPort(String server, String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=" + type, "--server.port=0", "--management.server.port=0",
+                "--management.endpoints.web.base-path=/", "--management.endpoints.web.exposure.include=*",
+                "--spiffe.mtls.server.allowed-ids=" + AbstractMtlsServerTest.BOB, "--" + excludes(server))) {
+            String actuator = "http://localhost:" + context.getEnvironment().getProperty("local.management.port");
+            assertThat(plainStatus(actuator + "/health")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/health/liveness")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/env")).isEqualTo(401);
+        }
+    }
+
     private static int plainStatus(String url) throws Exception {
         return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(url)).build(),
                 HttpResponse.BodyHandlers.discarding()).statusCode();

@@ -557,8 +557,10 @@ public class SpiffeProperties {
              * ({@code spiffe.mtls.server.exclude-paths}).
              * <p>
              * When unset, the web auto-configuration excludes the Actuator health endpoints only:
-             * {@code /actuator/health/**}, or the same under {@code management.endpoints.web.base-path}. An Actuator
-             * base path of {@code /} excludes nothing.
+             * {@code /actuator/health/**}, following {@code management.endpoints.web.base-path} ({@code /health/**}
+             * for a base path of {@code /}) and {@code management.endpoints.web.path-mapping.health}, plus
+             * {@code /livez} and {@code /readyz} when {@code management.endpoint.health.probes.add-additional-paths}
+             * is {@code true}.
              *
              * @return the excluded path patterns, or {@code null} to use that default
              */

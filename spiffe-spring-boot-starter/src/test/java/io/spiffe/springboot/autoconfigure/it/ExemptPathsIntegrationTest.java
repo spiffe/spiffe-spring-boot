@@ -45,6 +45,27 @@ class ExemptPathsIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "servlet", "reactive" })
+    @DisplayName("a remapped health endpoint and the /livez and /readyz paths Actuator adds on the main port")
+    void remappedHealthAndAdditionalPaths(String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=" + type, "--server.port=0", "--server.ssl.bundle=spiffe",
+                "--server.ssl.client-auth=want", "--management.endpoints.web.exposure.include=*",
+                "--management.endpoints.web.path-mapping.health=status",
+                "--management.endpoint.health.probes.add-additional-paths=true",
+                "--spiffe.mtls.server.allowed-ids=" + AbstractMtlsServerTest.BOB,
+                "--" + MtlsTestApplication.AUTO_CONFIGURATION_EXCLUDES)) {
+            String base = "https://localhost:" + context.getEnvironment().getProperty("local.server.port");
+            for (String path : List.of("/actuator/status", "/actuator/status/liveness", "/livez", "/readyz")) {
+                assertThat(this.dave.getWithoutCertificate(base + path).status()).as(path).isEqualTo(200);
+            }
+            for (String path : List.of("/actuator/health", "/actuator/env", "/livez/x")) {
+                assertThat(this.dave.getWithoutCertificate(base + path).status()).as(path).isIn(400, 401);
+            }
+        }
+    }
+
     private static MtlsClientAccess client(String spiffeId) {
         return new MtlsClientAccess(new TestIdentitySource(MtlsTestApplication.PKI, spiffeId));
     }

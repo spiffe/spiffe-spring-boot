@@ -24,6 +24,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.web.server.WebFilter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -38,7 +39,7 @@ import java.util.List;
  * Both filters ask the {@link SpiffeAuthorizationPolicy} bean, by default a {@code SpiffeRuleAuthorizationPolicy} built
  * from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}. They use
  * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to the Actuator
- * health endpoints, under {@code management.endpoints.web.base-path}.
+ * health endpoints.
  */
 @AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnBean(SpiffeIdentitySource.class)
@@ -112,19 +113,33 @@ public class SpiffeWebAutoConfiguration {
     /**
      * The configured exclude paths, or by default the Actuator health endpoints.
      * <p>
-     * An Actuator base path of {@code /} excludes nothing: {@code /health} may then be the application's own path.
+     * They follow {@code management.endpoints.web.base-path} and {@code management.endpoints.web.path-mapping.health},
+     * and add {@code /livez} and {@code /readyz} when
+     * {@code management.endpoint.health.probes.add-additional-paths=true}.
      */
     static List<String> excludePaths(SpiffeProperties.Mtls.Server server, Environment environment) {
         if (server.getExcludePaths() != null) {
             return server.getExcludePaths();
         }
-        String base = environment.getProperty("management.endpoints.web.base-path", "/actuator").strip();
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
+        String health = trimSlashes(environment.getProperty("management.endpoints.web.path-mapping.health", "health"));
+        String base = trimSlashes(environment.getProperty("management.endpoints.web.base-path", "/actuator"));
+        List<String> paths = new ArrayList<>();
+        paths.add((base.isEmpty() ? "" : "/" + base) + "/" + (health.isEmpty() ? "health" : health) + "/**");
+        if (environment.getProperty("management.endpoint.health.probes.add-additional-paths", Boolean.class, false)) {
+            paths.add("/livez");
+            paths.add("/readyz");
         }
-        if (base.isEmpty()) {
-            return List.of();
+        return paths;
+    }
+
+    private static String trimSlashes(String value) {
+        String trimmed = value.strip();
+        while (trimmed.startsWith("/")) {
+            trimmed = trimmed.substring(1);
         }
-        return List.of((base.startsWith("/") ? base : "/" + base) + "/health/**");
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 }

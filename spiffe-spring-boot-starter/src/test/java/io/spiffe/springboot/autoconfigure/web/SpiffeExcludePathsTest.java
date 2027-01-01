@@ -32,10 +32,28 @@ class SpiffeExcludePathsTest {
     }
 
     @Test
-    @DisplayName("an Actuator base path of / excludes nothing")
+    @DisplayName("an Actuator base path of / excludes /health, where Actuator serves it, not the whole application")
     void rootBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment)).isEmpty();
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment)).containsExactly("/health/**");
+    }
+
+    @Test
+    @DisplayName("a remapped health endpoint is followed")
+    void remappedHealth() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("management.endpoints.web.path-mapping.health", "/status/");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment))
+                .containsExactly("/actuator/status/**");
+    }
+
+    @Test
+    @DisplayName("the /livez and /readyz paths are excluded only when Actuator adds them on the main port")
+    void additionalProbePaths() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("management.endpoint.health.probes.add-additional-paths", "true");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment))
+                .containsExactly("/actuator/health/**", "/livez", "/readyz");
     }
 
     @Test

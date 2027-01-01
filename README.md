@@ -163,7 +163,7 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 | `spiffe.mtls.server.allowed-ids` | — (off) | Caller allow-list enforced by the web filter |
 | `spiffe.mtls.server.mode` | `enforce` | `audit` lets through what the allow-list would refuse and logs it, once a minute per caller, to try an allow-list before enforcing it |
 | `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Caller allow-list per path and method, tried in order before `allowed-ids` |
-| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Paths the filter never blocks. The default follows `management.endpoints.web.base-path` (`/actuator`) |
+| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Paths the filter never blocks. The default follows `management.endpoints.web.base-path` (`/actuator`) and `management.endpoints.web.path-mapping.health`, and adds `/livez` and `/readyz` when `management.endpoint.health.probes.add-additional-paths=true` |
 | `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |
 | `spiffe.jwt.client.auto-apply` | `false` | Add JWT-SVIDs to every Boot-built RestClient, RestTemplate and WebClient, for the hosts in `spiffe.jwt.client.audiences` |

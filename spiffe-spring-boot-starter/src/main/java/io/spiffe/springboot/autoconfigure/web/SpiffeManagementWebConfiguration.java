@@ -25,6 +25,8 @@ class SpiffeManagementWebConfiguration {
         FilterRegistrationBean<?> registration = new FilterRegistrationBean<>(main.getFilter());
         registration.setOrder(main.getOrder());
         registration.setEnabled(main.isEnabled());
+        registration.setUrlPatterns(main.getUrlPatterns());
+        registration.setDispatcherTypes(main.determineDispatcherTypes());
         return registration;
     }
 }

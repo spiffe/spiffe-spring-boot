@@ -93,7 +93,7 @@ spiffe:
       allowed-ids:
         - spiffe://example.org/ns/shop/sa/frontend
         - spiffe://example.org/ns/ops/*
-      exclude-paths: /actuator/health/**     # the default, which follows management.endpoints.web.base-path
+      exclude-paths: /actuator/health/**     # the default, which follows the Actuator base path and health mapping
 ```
 
 - Only the Actuator health endpoints are exempt. To let a caller such as Prometheus read the others, give it a [rule](#authorization-rules).
