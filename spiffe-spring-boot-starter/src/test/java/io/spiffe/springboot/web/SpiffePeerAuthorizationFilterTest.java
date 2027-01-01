@@ -1,5 +1,7 @@
 package io.spiffe.springboot.web;
 
+import io.spiffe.bundle.BundleSource;
+import io.spiffe.bundle.x509bundle.X509Bundle;
 import io.spiffe.spiffeid.SpiffeId;
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import io.spiffe.springboot.test.TestPki;
@@ -13,7 +15,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.security.cert.X509Certificate;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,7 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(OutputCaptureExtension.class)
 class SpiffePeerAuthorizationFilterTest {
 
-    private final TestPki pki = TestPki.forTrustDomain("example.org");
+    private static final TestPki PKI = TestPki.forTrustDomain("example.org");
+
+    private static final BundleSource<X509Bundle> BUNDLES = PKI.snapshot("spiffe://example.org/server").bundles();
+
+    private final TestPki pki = PKI;
 
     private MockHttpServletResponse run(SpiffeIdMatcher allowed, String path, X509Certificate[] chain) throws Exception {
         return run(filter(SpiffeAuthorizationPolicy.allowing(allowed), SpiffeAuthorizationMode.ENFORCE), path, chain);
@@ -31,7 +39,7 @@ class SpiffePeerAuthorizationFilterTest {
 
     private static SpiffePeerAuthorizationFilter filter(SpiffeAuthorizationPolicy policy,
             SpiffeAuthorizationMode mode) {
-        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy);
+        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy, BUNDLES);
         filter.setExcludePaths(List.of("/actuator/**"));
         filter.setMode(mode);
         return filter;
@@ -50,6 +58,32 @@ class SpiffePeerAuthorizationFilterTest {
             assertThat(request.getAttribute(SpiffePeers.ATTRIBUTE)).isInstanceOf(SpiffeId.class);
         }
         return response;
+    }
+
+    @Test
+    @DisplayName("a chain that its trust domain's bundle does not verify identifies no caller, whatever it claims")
+    void unverifiedChain() throws Exception {
+        TestPki company = TestPki.forTrustDomain("example.org");
+        X509Certificate[] forged = company.issue("spiffe://example.org/a").chain();
+        assertThat(run(SpiffeIdMatcher.any(), "/x", forged).getStatus()).isEqualTo(401);
+        X509Certificate[] federated = TestPki.forTrustDomain("other.org").issue("spiffe://other.org/a").chain();
+        assertThat(run(SpiffeIdMatcher.any(), "/x", federated).getStatus()).as("no bundle").isEqualTo(401);
+        X509Certificate[] expired = this.pki.issue("spiffe://example.org/a", Instant.now().minusSeconds(120),
+                Instant.now().minusSeconds(60)).chain();
+        assertThat(run(SpiffeIdMatcher.any(), "/x", expired).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("a verified chain stops counting once its trust domain's bundle no longer holds its authority")
+    void bundleChange() throws Exception {
+        AtomicReference<X509Bundle> bundle = new AtomicReference<>(PKI.bundle());
+        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(
+                SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any()), trustDomain -> bundle.get());
+        X509Certificate[] chain = this.pki.issue("spiffe://example.org/a").chain();
+        assertThat(run(filter, "/x", chain).getStatus()).isEqualTo(200);
+        assertThat(run(filter, "/x", chain).getStatus()).as("cached").isEqualTo(200);
+        bundle.set(TestPki.forTrustDomain("example.org").bundle());
+        assertThat(run(filter, "/x", chain).getStatus()).isEqualTo(401);
     }
 
     @Test
@@ -174,7 +208,7 @@ class SpiffePeerAuthorizationFilterTest {
         SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(request -> {
             asked.add(request.path());
             return SpiffeAuthorizationPolicy.Decision.allow();
-        });
+        }, BUNDLES);
         filter.setServletPath("/caf\u00e9");
         assertThat(servletRequest(filter, "/caf%C3%A9/admin")).isEqualTo(200);
         assertThat(servletRequest(filter, "/caf%C3%A9")).isEqualTo(200);

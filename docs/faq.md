@@ -61,9 +61,9 @@ Not covered:
 
 No. Tomcat, Jetty, Reactor Netty and the HTTP clients read the current SVID at every handshake. The `spiffe` health indicator goes DOWN if no new SVID arrives in time (`spiffe.health.min-remaining-ratio`), so you hear about a stalled rotation before the certificate expires.
 
-### My server verifies client certificates with a company CA. Can the app still call SPIFFE workloads? { #company-mtls }
+### My server verifies client certificates with a company CA. Can it also accept SPIFFE workloads? { #company-mtls }
 
-Yes. The server keeps its company bundle and `client-auth`, and the app's clients use the `spiffe` bundle for their outgoing calls. Incoming client certificates then identify no SPIFFE caller anywhere in the app, so `@SpiffePeer` answers `401`, and startup fails if `spiffe.mtls.server` authorizes callers by SPIFFE ID ([details](features.md#client-certificate-check)). To authorize SPIFFE callers, the app's servers must verify client certificates with SPIFFE bundles.
+Yes. A client certificate identifies a SPIFFE caller only if the bundle of its trust domain verifies the chain, so the company CA's certificates never count as SPIFFE callers, even one that claims a SPIFFE ID. Put both CAs in the server's trust store, or use `server.ssl.server-name-bundles` ([details](features.md#client-certificate-check)), and set `server.ssl.client-auth` yourself: it defaults to `need` only on SPIFFE bundles.
 
 ### Can Kafka, RabbitMQ, Redis or MongoDB clients use the `spiffe` bundle? { #other-clients }
 

@@ -72,6 +72,16 @@ class SpiffeRuleAuthorizationPolicyTest {
     }
 
     @Test
+    @DisplayName("a rule path without a leading slash is not valid, as it would never match")
+    void relativePath() {
+        for (String path : List.of("admin/**", "**", "")) {
+            assertThatThrownBy(() -> new SpiffeRuleAuthorizationPolicy(new Settings(List.of(
+                    new Rule(List.of(path), List.of(), List.of(APP))), List.of(), SpiffeUnmatchedRequests.ALLOW)))
+                    .as(path).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must start with /");
+        }
+    }
+
+    @Test
     @DisplayName("a rule path that starts with the servlet path is not valid, as it could be read two ways")
     void servletPath() {
         for (String path : List.of("/api", "/api/**", "/api/admin/**")) {

@@ -2,15 +2,18 @@ package io.spiffe.springboot.autoconfigure.it;
 
 import io.spiffe.provider.SpiffeKeyManager;
 import io.spiffe.provider.SpiffeTrustManager;
-import io.spiffe.springboot.autoconfigure.diagnostics.internal.SpiffeStartupFailureAnalyzer;
+import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import io.spiffe.springboot.security.SpiffeHttpConfigurer;
-import io.spiffe.springboot.security.SpiffeIdX509PrincipalExtractor;
 import io.spiffe.springboot.security.SpiffeServerHttpSecurity;
 import io.spiffe.springboot.test.TestIdentitySource;
+import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
+import io.spiffe.springboot.web.SpiffePeerAuthorizationFilter;
+import io.spiffe.springboot.web.SpiffePeerWebFilter;
 import io.spiffe.springboot.test.TestPki;
 import io.spiffe.svid.x509svid.X509Svid;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,10 +21,12 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
@@ -48,9 +53,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * A server that asks for client certificates must verify them with a SPIFFE bundle, or a certificate from any CA in its
- * trust store could claim a SPIFFE ID.
+ * A client certificate identifies a SPIFFE caller only if the bundle of its own trust domain verifies its chain, so a
+ * server may also trust another CA, whose certificates could otherwise claim any SPIFFE ID.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class ClientCertificateCheckIntegrationTest {
 
     private static final String BOB = AbstractMtlsServerTest.BOB;
@@ -71,12 +77,12 @@ class ClientCertificateCheckIntegrationTest {
 
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({ "tomcat, want", "tomcat, need", "jetty, want", "netty, want", "netty, need" })
-    @DisplayName("a server on another CA's bundle starts, and no client certificate identifies a SPIFFE caller")
+    @DisplayName("on a bundle that also trusts another CA, only an SVID its trust domain verifies identifies a caller")
     void otherServerBundle(String server, String clientAuth) throws Exception {
         try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=company",
                 "--server.ssl.client-auth=" + clientAuth))) {
             assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/hello")).startsWith("401");
-            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/hello")).startsWith("401");
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/hello")).isEqualTo("200 " + BOB);
             assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/actuator-like/ping"))
                     .isEqualTo("200 pong");
         }
@@ -86,17 +92,34 @@ class ClientCertificateCheckIntegrationTest {
     @CsvSource({ "tomcat, spiffe.mtls.server.allowed-ids=" + BOB,
             "jetty, spiffe.mtls.server.rules[0].paths=/hello",
             "netty, spiffe.mtls.server.allowed-ids=" + BOB })
-    @DisplayName("a server on another CA's bundle with SPIFFE authorization to enforce stops startup")
-    void otherServerBundleWithAuthorization(String server, String authorization) {
+    @DisplayName("on a bundle that also trusts another CA, SPIFFE authorization refuses that CA's forged SPIFFE IDs")
+    void otherServerBundleWithAuthorization(String server, String authorization) throws Exception {
         List<String> arguments = with(COMPANY_BUNDLE, "--server.ssl.bundle=company", "--server.ssl.client-auth=want",
                 "--" + authorization);
         if (authorization.contains(".rules[0]")) {
             arguments.add("--spiffe.mtls.server.rules[0].allowed-ids=" + BOB);
         }
-        assertThatThrownBy(() -> run(server, arguments).close())
-                .rootCause().hasMessage("server.ssl.client-auth=want asks for client certificates, but"
-                        + " server.ssl.bundle=company is not a SPIFFE bundle, and spiffe.mtls.server authorizes callers"
-                        + " by SPIFFE ID");
+        try (ConfigurableApplicationContext context = run(server, arguments)) {
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/hello")).startsWith("401");
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/hello")).isEqualTo("200 " + BOB);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "jetty", "netty" })
+    @DisplayName("a peer filter the application defines verifies chains too, so another CA cannot forge a SPIFFE ID")
+    void applicationFilter(String server) throws Exception {
+        List<String> arguments = with(COMPANY_BUNDLE, "--server.ssl.bundle=company", "--server.ssl.client-auth=want",
+                "--server.port=0", "--spring.main.web-application-type=" + (server.equals("netty") ? "reactive"
+                        : "servlet"), "--" + ManagementPortMtlsIntegrationTest.excludes(server));
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class,
+                ApplicationFilter.class).run(arguments.toArray(String[]::new))) {
+            assertThat(context.containsBean(server.equals("netty") ? "applicationPeerFilter"
+                    : "spiffePeerAuthorizationFilter")).isTrue();
+            assertThat(context.getBeansOfType(SpiffePeerWebFilter.class)).hasSizeLessThanOrEqualTo(1);
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/hello")).startsWith("401");
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/hello")).isEqualTo("200 " + BOB);
+        }
     }
 
     @ParameterizedTest(name = "{0}")
@@ -113,34 +136,37 @@ class ClientCertificateCheckIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "tomcat", "netty" })
-    @DisplayName("a server that mixes SPIFFE and other bundles stops startup")
-    void otherServerNameBundle(String server) {
-        assertThatThrownBy(() -> run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
+    @DisplayName("a server that mixes SPIFFE and other bundles starts and identifies SPIFFE callers")
+    void otherServerNameBundle(String server) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
                 "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
-                "--server.ssl.server-name-bundles[0].bundle=company", "--server.ssl.client-auth=need")).close())
-                .rootCause().hasMessageContaining("server.ssl.server-name-bundles (legacy.example.org)=company is not")
-                .hasMessageContaining("while other bundles of this server are SPIFFE bundles");
+                "--server.ssl.server-name-bundles[0].bundle=company", "--server.ssl.client-auth=need"))) {
+            assertThat(get(context, client(HOME.issue(BOB), HOME), "/hello")).isEqualTo("200 " + BOB);
+        }
     }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "tomcat, servlet", "jetty, servlet", "netty, reactive" })
-    @DisplayName("a management port on another CA's bundle stops startup when SPIFFE authorization is configured")
-    void otherManagementBundle(String server, String type) {
-        assertThatThrownBy(() -> new SpringApplicationBuilder(MtlsTestApplication.class).run(with(COMPANY_BUNDLE,
-                "--spring.main.web-application-type=" + type, "--server.port=0", "--management.server.port=0",
-                "--management.server.ssl.bundle=company", "--management.server.ssl.client-auth=want",
-                "--spiffe.mtls.server.allowed-ids=" + BOB,
-                "--" + ManagementPortMtlsIntegrationTest.excludes(server)).toArray(String[]::new)).close())
-                .rootCause().hasMessageStartingWith("management.server.ssl.client-auth=want asks for client"
-                        + " certificates, but management.server.ssl.bundle=company is not a SPIFFE bundle")
-                .satisfies(ex -> assertThat(new SpiffeStartupFailureAnalyzer().analyze(ex).getAction()).contains(
-                        "management.server.ssl.bundle", "spiffe.ssl.bundles.<name>",
-                        "remove the SPIFFE authorization"));
+    @DisplayName("a management port on a bundle that also trusts another CA refuses that CA's forged SPIFFE IDs")
+    void otherManagementBundle(String server, String type) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                with(COMPANY_BUNDLE, "--spring.main.web-application-type=" + type, "--server.port=0",
+                        "--management.server.port=0", "--management.server.ssl.bundle=company",
+                        "--management.server.ssl.client-auth=want", "--management.endpoints.web.exposure.include=*",
+                        "--spiffe.mtls.server.allowed-ids=" + BOB,
+                        "--" + ManagementPortMtlsIntegrationTest.excludes(server)).toArray(String[]::new))) {
+            String env = "https://localhost:" + context.getEnvironment().getProperty("local.management.port")
+                    + "/actuator/env";
+            assertThat(client(COMPANY.issue(BOB), COMPANY).send(HttpRequest.newBuilder(URI.create(env)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(401);
+            assertThat(client(HOME.issue(BOB), COMPANY).send(HttpRequest.newBuilder(URI.create(env)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+        }
     }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "tomcat, 403", "netty, 401" })
-    @DisplayName("on another CA's bundle, Spring Security's SPIFFE X.509 authenticates nobody, forged or not")
+    @DisplayName("on a bundle that also trusts another CA, Spring Security's SPIFFE X.509 refuses forged SPIFFE IDs")
     void springSecurityOnOtherBundle(String server, String refused) throws Exception {
         List<String> arguments = with(COMPANY_BUNDLE, "--server.port=0", "--server.ssl.bundle=company",
                 "--server.ssl.client-auth=want",
@@ -148,11 +174,9 @@ class ClientCertificateCheckIntegrationTest {
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(SecurityApplication.class)
                 .run(arguments.toArray(String[]::new))) {
             assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
-            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
-            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/open")).as("unauthenticated, not refused")
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/whoami")).isEqualTo("200 " + BOB);
+            assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/open")).as("unauthenticated, not refused")
                     .isEqualTo("200 open");
-            assertThatThrownBy(() -> context.getBean(SpiffeIdX509PrincipalExtractor.class)
-                    .extractPrincipal(HOME.issue(BOB).leaf())).isInstanceOf(BadCredentialsException.class);
         }
     }
 
@@ -248,11 +272,13 @@ class ClientCertificateCheckIntegrationTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "tomcat", "netty" })
     @DisplayName("the need default stays off a server that also serves a bundle that is not a SPIFFE bundle")
-    void otherServerNameBundleKeepsBootDefault(String server) throws Exception {
+    void otherServerNameBundleKeepsBootDefault(String server, CapturedOutput output) throws Exception {
         try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
                 "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
                 "--server.ssl.server-name-bundles[0].bundle=company"))) {
             assertThat(get(context, client(null, HOME), "/actuator-like/ping")).isEqualTo("200 pong");
+            assertThat(output).contains("WARN").contains("server.ssl.client-auth is not set and"
+                    + " server.ssl.server-name-bundles includes a bundle that is not a SPIFFE bundle");
         }
     }
 
@@ -302,6 +328,25 @@ class ClientCertificateCheckIntegrationTest {
                 new SpiffeTrustManager(serverCa.snapshot(BOB).bundles(), SpiffeIdMatcher.any()) }, null);
         return HttpClient.newBuilder().sslContext(context).version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5)).build();
+    }
+
+    /** A peer filter of the application's own, in place of the starter's. */
+    @Configuration(proxyBeanMethods = false)
+    static class ApplicationFilter {
+
+        @Bean
+        @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+        FilterRegistrationBean<SpiffePeerAuthorizationFilter> spiffePeerAuthorizationFilter(
+                SpiffeIdentitySource identitySource) {
+            return new FilterRegistrationBean<>(new SpiffePeerAuthorizationFilter(
+                    SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any()), identitySource));
+        }
+
+        @Bean
+        @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
+        SpiffePeerWebFilter applicationPeerFilter(SpiffeIdentitySource identitySource) {
+            return new SpiffePeerWebFilter(SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any()), identitySource);
+        }
     }
 
     /** Spring Security with the starter's SPIFFE X.509 authentication applied by hand. */

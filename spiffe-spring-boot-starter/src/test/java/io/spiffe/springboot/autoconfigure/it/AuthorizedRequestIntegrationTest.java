@@ -223,6 +223,14 @@ class AuthorizedRequestIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource(names = { "TOMCAT", "NETTY" })
+    @DisplayName("a rule path without a leading slash stops startup, rather than leave its paths unchecked")
+    void relativeRulePath(Server server) {
+        assertThatThrownBy(() -> server.start("--spiffe.mtls.server.rules[0].paths=admin/**").close())
+                .rootCause().hasMessageContaining("rule path admin/** must start with /");
+    }
+
     @RestController
     static class Api {
 

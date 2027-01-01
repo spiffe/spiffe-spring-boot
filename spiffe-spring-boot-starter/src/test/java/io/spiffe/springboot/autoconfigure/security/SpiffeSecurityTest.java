@@ -93,17 +93,16 @@ class SpiffeSecurityTest {
     }
 
     @Test
-    @DisplayName("the extractor bean needs Spring Security and an identity source")
+    @DisplayName("no extractor bean, which reads SPIFFE IDs off unverified chains; spiffeAuthz needs Spring Security")
     void autoConfiguration() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(SpiffeSecurityAutoConfiguration.class));
-        runner.run(context -> assertThat(context).as("no source, so no startup check of the server's TLS")
-                .doesNotHaveBean(SpiffeIdX509PrincipalExtractor.class));
-        ApplicationContextRunner withSource = runner.withBean(SpiffeIdentitySource.class,
-                () -> new TestIdentitySource(this.pki, "spiffe://example.org/app"));
-        withSource.run(context -> assertThat(context).hasSingleBean(SpiffeIdX509PrincipalExtractor.class));
-        withSource.withClassLoader(new FilteredClassLoader(X509PrincipalExtractor.class))
-                .run(context -> assertThat(context).doesNotHaveBean(SpiffeIdX509PrincipalExtractor.class));
+                .withConfiguration(AutoConfigurations.of(SpiffeSecurityAutoConfiguration.class))
+                .withBean(SpiffeIdentitySource.class,
+                        () -> new TestIdentitySource(this.pki, "spiffe://example.org/app"));
+        runner.run(context -> assertThat(context).doesNotHaveBean(SpiffeIdX509PrincipalExtractor.class)
+                .hasSingleBean(SpiffeAuthorization.class));
+        runner.withClassLoader(new FilteredClassLoader(X509PrincipalExtractor.class))
+                .run(context -> assertThat(context).doesNotHaveBean(SpiffeAuthorization.class));
     }
 
     @Test

@@ -238,6 +238,11 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
                         "an mTLS authorization rule needs at least one allowed SPIFFE ID: " + rule);
             }
             for (String path : rule.paths()) {
+                if (!path.startsWith("/")) {
+                    // A pattern without a leading slash would never match, leaving its paths to the fallback.
+                    throw new IllegalArgumentException("the mTLS authorization rule path " + path
+                            + " must start with /");
+                }
                 if (!servletPath.isEmpty() && (path.equals(servletPath) || path.startsWith(servletPath + "/"))) {
                     throw new IllegalArgumentException("the mTLS authorization rule path " + path + " starts with "
                             + "the servlet path " + servletPath + ": write it as in the controller mappings, without "

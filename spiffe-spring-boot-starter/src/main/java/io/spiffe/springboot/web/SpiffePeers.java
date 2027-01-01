@@ -1,17 +1,13 @@
 package io.spiffe.springboot.web;
 
 import io.spiffe.spiffeid.SpiffeId;
-import io.spiffe.springboot.core.tls.SpiffeCertificates;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.util.AntPathMatcher;
 
-import java.security.cert.Certificate;
-import java.security.cert.X509Certificate;
 import java.util.List;
-import java.util.Optional;
 
 /**
- * Where the caller's SPIFFE ID is kept on a request, and how it is read off a certificate chain.
+ * Where the caller's SPIFFE ID is kept on a request.
  *
  * @see SpiffePeerAuthorizationFilter
  * @see SpiffePeerWebFilter
@@ -52,27 +48,6 @@ public final class SpiffePeers {
             }
         }
         return true;
-    }
-
-    /**
-     * Reads the caller's SPIFFE ID from the leaf (first element) of a peer certificate chain.
-     * <p>
-     * Accepts an {@code X509Certificate[]} (as found in the servlet {@code jakarta.servlet.request.X509Certificate}
-     * attribute) or a {@code Certificate[]} whose first element is an {@link X509Certificate}. The leaf must carry
-     * exactly one valid {@code spiffe://} URI SAN. The chain is not verified against any trust bundle.
-     *
-     * @param chain the peer certificate chain, possibly {@code null}
-     * @return the leaf's SPIFFE ID, or an empty {@link Optional} when {@code chain} is {@code null}, empty, of another
-     *         type, or its leaf is not an X.509-SVID
-     */
-    public static Optional<SpiffeId> fromChain(Object chain) {
-        if (chain instanceof X509Certificate[] certs && certs.length > 0) {
-            return SpiffeCertificates.spiffeId(certs[0]);
-        }
-        if (chain instanceof Certificate[] certs && certs.length > 0 && certs[0] instanceof X509Certificate leaf) {
-            return SpiffeCertificates.spiffeId(leaf);
-        }
-        return Optional.empty();
     }
 
     static Object convert(SpiffeId id, Class<?> type) {

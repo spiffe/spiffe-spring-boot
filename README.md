@@ -48,11 +48,9 @@ that all gRPC modules share one version.
 - **GraalVM native images** are not tested, and the starter ships no native-image hints; Spring AOT is tested.
 - **Federation:** an empty allow-list accepts SVIDs from the workload's own trust domain only; peers from federated
   trust domains need an explicit entry or `*`.
-- **Client certificates:** when a server verifies them with another CA (a bundle other than `spiffe` or
-  `spiffe.ssl.bundles.<name>`), management port included, no SPIFFE caller is identified anywhere in the application,
-  and startup fails if SPIFFE authorization is configured
-  ([details](https://spiffe.github.io/spiffe-spring-boot/features.html#client-certificate-check)). TLS configured
-  outside Spring Boot's server properties is not checked.
+- **Client certificates:** a caller's SPIFFE ID counts only if the bundle of its trust domain verifies the chain, so a
+  server may also trust another CA, whose certificates then identify no SPIFFE caller
+  ([details](https://spiffe.github.io/spiffe-spring-boot/features.html#client-certificate-check)).
 
 
 ## How it works
@@ -126,7 +124,6 @@ If no agent is found, nothing is configured and the app starts exactly as it wou
 | `@SpiffePeer` argument | web app | `String hello(@SpiffePeer SpiffeId caller)` |
 | `SpiffeHttpConfigurer` | Spring Security on the classpath | `http.with(spiffe(), withDefaults())`: mTLS callers are authenticated by SPIFFE ID in that filter chain, next to an existing form, basic or OAuth2 login. WebFlux: `http.x509(SpiffeServerHttpSecurity.spiffeX509())` |
 | `spiffeAuthz` bean | Spring Security | `@PreAuthorize("@spiffeAuthz.hasId(authentication, 'spiffe://td/ns/ops/*')")` |
-| `SpiffeIdX509PrincipalExtractor` | Spring Security on the classpath | `http.x509(x -> x.x509PrincipalExtractor(extractor))` |
 | `SpiffeAuthorizationManagers` | Spring Security | `.requestMatchers("/admin").access(hasSpiffeId("spiffe://td/ns/ops/*"))` |
 | `SpiffeJwtDecoder` (servlet) and a `ReactiveJwtDecoder` (WebFlux) | `spiffe.jwt.resource-server.audiences` set | Boot's resource server then accepts bearer JWT-SVIDs, checked against the agent's JWT bundles |
 | A `@Primary` routing `JwtDecoder` (or `ReactiveJwtDecoder`) | as above, and the application has one other `JwtDecoder`: its own, or Spring Boot's from `spring.security.oauth2.resourceserver.jwt.*` | That decoder is kept for user tokens; tokens whose `sub` is a SPIFFE ID are validated as JWT-SVIDs. No fallback between the two |
