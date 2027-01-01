@@ -25,6 +25,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,6 +112,35 @@ abstract class AbstractMtlsServerTest {
                 .isEqualTo(rotated.leaf().getSerialNumber()));
 
         assertThatThrownBy(() -> this.dave.get(url("/hello"))).isInstanceOf(Exception.class);
+    }
+
+    @Test
+    @DisplayName("a caller that is not on spiffe.ssl.allowed-ids never gets past the handshake while SVIDs rotate")
+    void allowListHoldsDuringRotation() throws Exception {
+        AtomicBoolean rotating = new AtomicBoolean(true);
+        List<CompletableFuture<Integer>> attackers = IntStream.range(0, 8)
+                .mapToObj(i -> CompletableFuture.supplyAsync(() -> {
+                    int handshakes = 0;
+                    while (rotating.get()) {
+                        try {
+                            this.dave.get(url("/hello"));
+                            handshakes++;
+                        } catch (Exception ex) {
+                            // Refused, as it must be.
+                        }
+                    }
+                    return handshakes;
+                }, runnable -> new Thread(runnable, "attacker").start())).toList();
+        try {
+            for (int i = 0; i < 50; i++) {
+                this.serverIdentity.rotate();
+                Thread.sleep(20);
+            }
+        } finally {
+            rotating.set(false);
+        }
+
+        assertThat(attackers).allSatisfy(attacker -> assertThat(attacker.get(30, TimeUnit.SECONDS)).isZero());
     }
 
     @Test

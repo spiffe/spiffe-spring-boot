@@ -39,9 +39,9 @@ final class SpiffePeerEnforcement {
         this.denialListeners = List.copyOf(denialListeners);
     }
 
-    /** Returns the refusal to answer, or {@code null} when the request proceeds. */
-    Refusal check(SpiffeId peer, String method, String path, String fullPath) {
-        if (SpiffePeers.isExcluded(path, this.excludePaths)) {
+    /** Returns the refusal to answer, or {@code null} when the request proceeds; the policy is asked about path. */
+    Refusal check(SpiffeId peer, String method, String excludedPath, String path, String fullPath) {
+        if (SpiffePeers.isExcluded(excludedPath, this.excludePaths)) {
             return null;
         }
         SpiffeAuthorizationPolicy.Decision decision = this.policy

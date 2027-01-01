@@ -53,11 +53,11 @@ class SpiffePeerAuthorizationFilterTest {
     }
 
     @Test
-    @DisplayName("no allow-list: records the peer and lets everyone through")
-    void open() throws Exception {
+    @DisplayName("an allow-list of any SPIFFE ID: records the peer, and refuses a caller without a certificate")
+    void any() throws Exception {
         assertThat(run(SpiffeIdMatcher.any(), "/x", this.pki.issue("spiffe://example.org/a").chain()).getStatus())
                 .isEqualTo(200);
-        assertThat(run(SpiffeIdMatcher.any(), "/x", null).getStatus()).isEqualTo(200);
+        assertThat(run(SpiffeIdMatcher.any(), "/x", null).getStatus()).isEqualTo(401);
     }
 
     @Test
@@ -165,5 +165,30 @@ class SpiffePeerAuthorizationFilterTest {
         assertThat(run(silent, "GET", "/actuator/health", null).getStatus()).isEqualTo(200);
         assertThat(run(silent, "GET", "/orders/1", this.pki.issue("spiffe://example.org/a").chain()).getStatus())
                 .isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("the policy gets the path without Spring MVC's servlet path, written as Spring MVC encodes it, or 400")
+    void servletPath() throws Exception {
+        List<String> asked = new java.util.ArrayList<>();
+        SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(request -> {
+            asked.add(request.path());
+            return SpiffeAuthorizationPolicy.Decision.allow();
+        });
+        filter.setServletPath("/caf\u00e9");
+        assertThat(servletRequest(filter, "/caf%C3%A9/admin")).isEqualTo(200);
+        assertThat(servletRequest(filter, "/caf%C3%A9")).isEqualTo(200);
+        for (String uri : List.of("/caf%c3%a9/admin", "/caf%C3%A9;v=1/admin", "/caf%C3%A9x/admin")) {
+            assertThat(servletRequest(filter, uri)).as(uri).isEqualTo(400);
+        }
+        assertThat(asked).containsExactly("/admin", "");
+    }
+
+    private static int servletRequest(SpiffePeerAuthorizationFilter filter, String uri) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
+        request.setServletPath("/caf\u00e9");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response.getStatus();
     }
 }

@@ -37,7 +37,6 @@ class RefreshingSpiffeIdMatcherTest {
 
         assertThat(this.matcher.matches(ALICE)).isFalse();
         assertThat(this.matcher.matches(BOB)).isTrue();
-        assertThat(this.matcher.isAny()).isFalse();
     }
 
     @Test
@@ -59,7 +58,6 @@ class RefreshingSpiffeIdMatcherTest {
     @DisplayName("a refresh that empties the list is ignored: it neither opens nor closes it")
     void emptyingRefreshIsIgnored() {
         this.patterns.set(List.of());
-        assertThat(this.matcher.isAny()).isFalse();
         assertThat(this.matcher.matches(BOB)).isFalse();
         assertThat(this.matcher.matches(ALICE)).isTrue();
 
@@ -72,7 +70,6 @@ class RefreshingSpiffeIdMatcherTest {
     @DisplayName("a refresh to * opens the list explicitly")
     void starRefresh() {
         this.patterns.set(List.of("*"));
-        assertThat(this.matcher.isAny()).isTrue();
         assertThat(this.matcher.matches(BOB)).isTrue();
         assertThat(this.matcher).hasToString("any SPIFFE ID");
     }

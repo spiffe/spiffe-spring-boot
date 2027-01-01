@@ -68,7 +68,7 @@ See [Backends](backends.md) for the details.
 ## Requirements
 
 - Java 17 or later
-- Spring Boot 4.0, 4.1 or 4.2 (built against 4.2.1)
+- Spring Boot 4.0.9 or later, 4.1.2 or later, or 4.2 (built against 4.2.1)
 - A SPIFFE Workload API agent next to the app, such as a SPIRE agent
 
 ## What it is not
