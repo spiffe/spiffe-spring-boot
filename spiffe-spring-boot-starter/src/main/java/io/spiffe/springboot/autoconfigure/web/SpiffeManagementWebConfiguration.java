@@ -4,6 +4,7 @@ import io.spiffe.springboot.autoconfigure.SpiffeProperties;
 import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy;
 import io.spiffe.springboot.web.internal.SpiffeClientCertificateTrust;
+import jakarta.servlet.Filter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration;
@@ -45,7 +46,10 @@ class SpiffeManagementWebConfiguration {
         @Bean
         FilterRegistrationBean<?> spiffeManagementPeerAuthorizationFilter(
                 @Qualifier("spiffePeerAuthorizationFilter") FilterRegistrationBean<?> main) {
-            FilterRegistrationBean<?> registration = new FilterRegistrationBean<>(main.getFilter());
+            // The starter's filter strips Spring MVC's servlet path, which the management server does not have.
+            Filter filter = (main instanceof SpiffeWebAutoConfiguration.PeerFilterRegistration starter)
+                    ? starter.managementFilter() : main.getFilter();
+            FilterRegistrationBean<?> registration = new FilterRegistrationBean<>(filter);
             registration.setOrder(main.getOrder());
             registration.setEnabled(main.isEnabled());
             registration.setUrlPatterns(main.getUrlPatterns());

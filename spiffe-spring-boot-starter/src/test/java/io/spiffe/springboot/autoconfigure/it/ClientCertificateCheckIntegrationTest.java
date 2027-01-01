@@ -149,6 +149,8 @@ class ClientCertificateCheckIntegrationTest {
                 .run(arguments.toArray(String[]::new))) {
             assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
             assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/open")).as("unauthenticated, not refused")
+                    .isEqualTo("200 open");
             assertThatThrownBy(() -> context.getBean(SpiffeIdX509PrincipalExtractor.class)
                     .extractPrincipal(HOME.issue(BOB).leaf())).isInstanceOf(BadCredentialsException.class);
         }
@@ -185,6 +187,8 @@ class ClientCertificateCheckIntegrationTest {
                 .run(arguments.toArray(String[]::new))) {
             assertThat(get(context, client(COMPANY.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
             assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/whoami")).startsWith(refused);
+            assertThat(get(context, client(HOME.issue(BOB), COMPANY), "/open")).as("unauthenticated, not refused")
+                    .isEqualTo("200 open");
         }
     }
 
@@ -238,6 +242,17 @@ class ClientCertificateCheckIntegrationTest {
         try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE,
                 "--server.ssl.bundle=company"))) {
             assertThat(get(context, client(null, COMPANY), "/actuator-like/ping")).isEqualTo("200 pong");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "netty" })
+    @DisplayName("the need default stays off a server that also serves a bundle that is not a SPIFFE bundle")
+    void otherServerNameBundleKeepsBootDefault(String server) throws Exception {
+        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
+                "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
+                "--server.ssl.server-name-bundles[0].bundle=company"))) {
+            assertThat(get(context, client(null, HOME), "/actuator-like/ping")).isEqualTo("200 pong");
         }
     }
 
@@ -315,7 +330,8 @@ class ClientCertificateCheckIntegrationTest {
             @Bean
             SecurityFilterChain security(HttpSecurity http) {
                 return http.with(SpiffeHttpConfigurer.spiffe(), Customizer.withDefaults())
-                        .authorizeHttpRequests(requests -> requests.anyRequest().authenticated()).build();
+                        .authorizeHttpRequests(requests -> requests.requestMatchers("/open").permitAll()
+                                .anyRequest().authenticated()).build();
             }
         }
 
@@ -327,7 +343,8 @@ class ClientCertificateCheckIntegrationTest {
             @Bean
             SecurityWebFilterChain security(ServerHttpSecurity http) {
                 return http.x509(SpiffeServerHttpSecurity.spiffeX509())
-                        .authorizeExchange(exchanges -> exchanges.anyExchange().authenticated()).build();
+                        .authorizeExchange(exchanges -> exchanges.pathMatchers("/open").permitAll()
+                                .anyExchange().authenticated()).build();
             }
         }
 
@@ -337,6 +354,11 @@ class ClientCertificateCheckIntegrationTest {
             @GetMapping("/whoami")
             String whoami(Principal principal) {
                 return principal.getName();
+            }
+
+            @GetMapping("/open")
+            String open() {
+                return "open";
             }
         }
     }

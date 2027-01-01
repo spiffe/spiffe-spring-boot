@@ -63,7 +63,9 @@ final class SpiffeClientCertificateCheck implements WebServerFactoryCustomizer<A
         if (!Ssl.isEnabled(ssl)) {
             return;
         }
-        if (ssl.getClientAuth() == null && this.needByDefault && isSpiffeBundle(ssl.getBundle())) {
+        // Only a server on SPIFFE bundles alone: with another bundle too, need would fail the mixed-bundle check.
+        if (ssl.getClientAuth() == null && this.needByDefault && isSpiffeBundle(ssl.getBundle())
+                && ssl.getServerNameBundles().stream().allMatch(named -> isSpiffeBundle(named.bundle()))) {
             ssl.setClientAuth(Ssl.ClientAuth.NEED);
             log.info(this.prefix + ".client-auth is not set: it defaults to need with " + this.prefix + ".bundle="
                     + ssl.getBundle() + "; set it to want to also accept callers without a client certificate");

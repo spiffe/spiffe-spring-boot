@@ -32,5 +32,6 @@ First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workl
   makes MockMvc requests and `WebTestClient` exchanges come from a given SPIFFE ID.
 - **Changed since the snapshots:** `SpiffeAuthorizationPolicy.Request.path()` no longer includes Spring MVC's
   servlet path, so a policy of your own that matches `/api/...` under `spring.mvc.servlet.path=/api` must drop the
-  prefix; `spiffe.mtls.server.exclude-paths` keeps it.
+  prefix; `spiffe.mtls.server.exclude-paths` keeps it. A `spiffe.mtls.server.rules` path that starts with the
+  servlet path stops startup.
 - **Tests** that need no infrastructure, and integration tests against a real SPIRE server and agent.

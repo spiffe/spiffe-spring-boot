@@ -72,6 +72,21 @@ class SpiffeRuleAuthorizationPolicyTest {
     }
 
     @Test
+    @DisplayName("a rule path that starts with the servlet path is not valid, as it could be read two ways")
+    void servletPath() {
+        for (String path : List.of("/api", "/api/**", "/api/admin/**")) {
+            assertThatThrownBy(() -> new SpiffeRuleAuthorizationPolicy(new Settings(List.of(
+                    new Rule(List.of(path), List.of(), List.of(APP))), List.of(), null, "/api")))
+                    .as(path).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("starts with the servlet path /api");
+        }
+        SpiffeRuleAuthorizationPolicy api = new SpiffeRuleAuthorizationPolicy(new Settings(List.of(
+                new Rule(List.of("/apiary/**", "/*/console/**"), List.of(), List.of(APP))), List.of(), null, "/api"));
+        assertThat(api.authorize(new Request(SpiffeId.parse(APP), "GET", "/apiary/x")).allowed()).isTrue();
+        assertThat(api.authorize(new Request(SpiffeId.parse(OPS), "GET", "/api/console/x")).allowed()).isFalse();
+    }
+
+    @Test
     @DisplayName("a request that matches no rule falls to the general list")
     void generalList() {
         assertThat(ask(APP, "GET", "/catalog").allowed()).isTrue();
