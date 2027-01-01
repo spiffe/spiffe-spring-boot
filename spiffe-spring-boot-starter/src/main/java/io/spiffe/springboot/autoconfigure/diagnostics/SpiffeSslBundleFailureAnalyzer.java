@@ -57,7 +57,7 @@ class SpiffeSslBundleFailureAnalyzer extends AbstractFailureAnalyzer<NoSuchSslBu
     }
 
     private boolean isSpiffeBundle(String name) {
-        if (name.equals(this.environment.getProperty("spiffe.ssl.bundle-name", "spiffe"))) {
+        if (name.equals("spiffe")) {
             return true;
         }
         return Binder.get(this.environment)

@@ -67,14 +67,14 @@ class SpiffeActuatorTest {
     }
 
     @Test
-    @DisplayName("the indicator uses the ratio by default and spiffe.health.min-remaining when it is set")
+    @DisplayName("the indicator uses spiffe.health.min-remaining-ratio, 0.2 by default")
     void thresholdFromProperties() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(SpiffeActuatorAutoConfiguration.class))
                 .withBean(SpiffeIdentitySource.class, () -> sourceWith(Duration.ofMinutes(3), Duration.ofMinutes(3)));
         runner.run(context -> assertThat(context.getBean(SpiffeHealthIndicator.class).health().getStatus())
                 .isEqualTo(Status.UP));
-        runner.withPropertyValues("spiffe.health.min-remaining=5m")
+        runner.withPropertyValues("spiffe.health.min-remaining-ratio=0.6")
                 .run(context -> assertThat(context.getBean(SpiffeHealthIndicator.class).health().getStatus())
                         .isEqualTo(Status.DOWN));
     }

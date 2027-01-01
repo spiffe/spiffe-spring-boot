@@ -1,8 +1,8 @@
 package io.spiffe.springboot.autoconfigure.security;
 
+import io.spiffe.springboot.autoconfigure.SpiffeWorkloadApiAutoConfiguration;
 import io.spiffe.springboot.security.SpiffeAuthorization;
 import io.spiffe.springboot.security.SpiffeHttpConfigurer;
-import io.spiffe.springboot.security.SpiffeIdX509PrincipalExtractor;
 import io.spiffe.springboot.security.SpiffeServerHttpSecurity;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -17,25 +17,13 @@ import org.springframework.security.web.authentication.preauth.x509.X509Principa
  * Active when Spring Security's web {@link X509PrincipalExtractor} is on the classpath and {@code spiffe.enabled} is
  * not {@code false}. Nothing here changes a security filter chain: the application opts in with
  * {@link SpiffeHttpConfigurer} ({@code http.with(spiffe(), withDefaults())}), or
- * {@link SpiffeServerHttpSecurity} in a WebFlux application, or plugs the extractor in itself.
+ * {@link SpiffeServerHttpSecurity} in a WebFlux application, which authenticate only the caller the peer filter has
+ * verified and recorded.
  */
-@AutoConfiguration
+@AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnClass(X509PrincipalExtractor.class)
 @ConditionalOnBooleanProperty(name = "spiffe.enabled", matchIfMissing = true)
 public class SpiffeSecurityAutoConfiguration {
-
-    /**
-     * Creates the {@link SpiffeIdX509PrincipalExtractor} bean.
-     * <p>
-     * Backs off when the application already defines a bean of type {@link SpiffeIdX509PrincipalExtractor}.
-     *
-     * @return the X.509 principal extractor that uses the peer's SPIFFE ID as the principal name
-     */
-    @Bean
-    @ConditionalOnMissingBean
-    public SpiffeIdX509PrincipalExtractor spiffeIdX509PrincipalExtractor() {
-        return new SpiffeIdX509PrincipalExtractor();
-    }
 
     /**
      * Creates the {@link SpiffeAuthorization} bean, named {@value SpiffeAuthorization#BEAN_NAME}, for method security

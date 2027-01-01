@@ -17,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletPath;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +29,6 @@ import org.springframework.web.server.WebFilter;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * Puts the mTLS caller's SPIFFE ID on every request and enforces spiffe.mtls.server.allowed-ids.
@@ -43,6 +43,10 @@ import java.util.stream.Stream;
  * from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}. They use
  * {@code spiffe.mtls.server.mode} and {@code spiffe.mtls.server.exclude-paths}, which defaults to the Actuator
  * health endpoints.
+ * <p>
+ * The filters take a caller's SPIFFE ID only from a client certificate chain that the bundle of the ID's own trust
+ * domain verifies, whatever CAs the server trusts. With SPIFFE bundles only, {@code server.ssl.client-auth} defaults to
+ * {@code need}; a server that mixes SPIFFE and other bundles cannot ask for client certificates.
  */
 @AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnBean(SpiffeIdentitySource.class)
@@ -72,10 +76,21 @@ public class SpiffeWebAutoConfiguration {
             String servletPath = servletPath(beanFactory);
             SpiffeProperties.Mtls.Server server = properties.getMtls().getServer();
             return new SpiffeRuleAuthorizationPolicy(() -> new SpiffeRuleAuthorizationPolicy.Settings(
-                    server.getRules().stream().map(rule -> new SpiffeRuleAuthorizationPolicy.Rule(
-                            withoutServletPath(rule.getPaths(), servletPath),
+                    server.getRules().stream().map(rule -> new SpiffeRuleAuthorizationPolicy.Rule(rule.getPaths(),
                             rule.getMethods(), rule.getAllowedIds())).toList(),
-                    server.getAllowedIds(), server.getUnmatchedRequests()));
+                    server.getAllowedIds(), server.getUnmatchedRequests(), servletPath));
+        }
+    }
+
+    /** Makes {@code need} the default client authentication on SPIFFE bundles, and refuses mixed bundles with it. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnWebApplication
+    @ConditionalOnClass(name = "org.springframework.boot.web.server.AbstractConfigurableWebServerFactory")
+    static class ClientCertificates {
+
+        @Bean
+        SpiffeClientCertificateCheck spiffeClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
+            return new SpiffeClientCertificateCheck("server.ssl", bundles, true);
         }
     }
 
@@ -88,18 +103,41 @@ public class SpiffeWebAutoConfiguration {
         @ConditionalOnMissingBean(name = "spiffePeerAuthorizationFilter")
         FilterRegistrationBean<SpiffePeerAuthorizationFilter> spiffePeerAuthorizationFilter(SpiffeProperties properties,
                 Environment environment, BeanFactory beanFactory, SpiffeAuthorizationPolicy policy,
-                ObjectProvider<SpiffePeerDenialListener> denialListeners) {
+                SpiffeIdentitySource identitySource, ObjectProvider<SpiffePeerDenialListener> denialListeners) {
+            List<SpiffePeerDenialListener> listeners = denialListeners.orderedStream().toList();
+            PeerFilterRegistration registration = new PeerFilterRegistration(
+                    peerFilter(properties, environment, policy, listeners, identitySource, servletPath(beanFactory)),
+                    peerFilter(properties, environment, policy, listeners, identitySource, ""));
+            registration.setOrder(FILTER_ORDER);
+            return registration;
+        }
+
+        private static SpiffePeerAuthorizationFilter peerFilter(SpiffeProperties properties, Environment environment,
+                SpiffeAuthorizationPolicy policy, List<SpiffePeerDenialListener> listeners,
+                SpiffeIdentitySource identitySource, String servletPath) {
             SpiffeProperties.Mtls.Server server = properties.getMtls().getServer();
-            SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy);
-            String servletPath = servletPath(beanFactory);
+            SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy, identitySource);
             filter.setServletPath(servletPath);
             // Exclude paths are matched with the servlet path, in one form only, so a pattern never covers two URLs.
             filter.setExcludePaths(excludePaths(server, environment, servletPath));
             filter.setMode(server.getMode());
-            filter.setDenialListeners(denialListeners.orderedStream().toList());
-            FilterRegistrationBean<SpiffePeerAuthorizationFilter> registration = new FilterRegistrationBean<>(filter);
-            registration.setOrder(FILTER_ORDER);
-            return registration;
+            filter.setDenialListeners(listeners);
+            return filter;
+        }
+    }
+
+    /** The starter's peer filter, with a twin for a management server on its own port, whose servlet path is empty. */
+    static final class PeerFilterRegistration extends FilterRegistrationBean<SpiffePeerAuthorizationFilter> {
+
+        private final SpiffePeerAuthorizationFilter managementFilter;
+
+        PeerFilterRegistration(SpiffePeerAuthorizationFilter filter, SpiffePeerAuthorizationFilter managementFilter) {
+            super(filter);
+            this.managementFilter = managementFilter;
+        }
+
+        SpiffePeerAuthorizationFilter managementFilter() {
+            return this.managementFilter;
         }
     }
 
@@ -112,9 +150,10 @@ public class SpiffeWebAutoConfiguration {
         @Order(FILTER_ORDER)
         @ConditionalOnMissingBean
         SpiffePeerWebFilter spiffePeerWebFilter(SpiffeProperties properties, Environment environment,
-                SpiffeAuthorizationPolicy policy, ObjectProvider<SpiffePeerDenialListener> denialListeners) {
+                SpiffeAuthorizationPolicy policy, SpiffeIdentitySource identitySource,
+                ObjectProvider<SpiffePeerDenialListener> denialListeners) {
             SpiffeProperties.Mtls.Server server = properties.getMtls().getServer();
-            SpiffePeerWebFilter filter = new SpiffePeerWebFilter(policy);
+            SpiffePeerWebFilter filter = new SpiffePeerWebFilter(policy, identitySource);
             filter.setExcludePaths(excludePaths(server, environment, ""));
             filter.setMode(server.getMode());
             filter.setDenialListeners(denialListeners.orderedStream().toList());
@@ -163,19 +202,7 @@ public class SpiffeWebAutoConfiguration {
                 ? MvcServletPath.prefix(beanFactory) : "";
     }
 
-    /**
-     * Adds each rule path that starts with Spring MVC's servlet path a second time without it, as the policy sees it:
-     * {@code /api/admin/**} and {@code /admin/**} cover the controller at {@code /admin} under {@code /api}.
-     */
-    private static List<String> withoutServletPath(List<String> paths, String servletPath) {
-        if (servletPath.isEmpty()) {
-            return paths;
-        }
-        return paths.stream().flatMap(path -> path.startsWith(servletPath + "/")
-                ? Stream.of(path, path.substring(servletPath.length())) : Stream.of(path)).toList();
-    }
-
-    /** Loaded only when Spring Boot's Spring MVC module is present. */
+    // Loaded only with Spring MVC on the classpath, as it names DispatcherServletPath.
     private static final class MvcServletPath {
 
         static String prefix(BeanFactory beanFactory) {

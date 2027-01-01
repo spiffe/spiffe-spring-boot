@@ -27,6 +27,8 @@ published from it. This section will list the supported release lines once there
 
 ## What counts as a vulnerability here
 
+The [security model](docs/security-model.md) states what the starter guarantees and what it does not cover.
+
 Examples of what should be reported privately:
 
 - a peer accepted at the TLS handshake or by the peer filter although `spiffe.ssl.allowed-ids` or

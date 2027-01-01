@@ -5,6 +5,7 @@ import io.spiffe.springboot.test.TestIdentitySource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -41,7 +42,7 @@ class ManagementPortMtlsIntegrationTest {
             + BOOT + "tomcat.autoconfigure.reactive.TomcatReactiveWebServerAutoConfiguration";
 
     /** Every server is on the test classpath, so each case excludes the others. */
-    private static String excludes(String server) {
+    static String excludes(String server) {
         String base = MtlsTestApplication.AUTO_CONFIGURATION_EXCLUDES;
         if (server.equals("jetty")) {
             return Arrays.stream(base.split(",")).filter(name -> !name.contains(".jetty."))
@@ -106,6 +107,22 @@ class ManagementPortMtlsIntegrationTest {
             String actuator = "http://localhost:" + context.getEnvironment().getProperty("local.management.port")
                     + "/actuator";
             assertThat(plainStatus(actuator + "/health")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/env")).isEqualTo(401);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "jetty" })
+    @DisplayName("with a servlet path on the main server, the probes on a separate management port still answer")
+    void servletPathWithManagementPort(String server) throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(MtlsTestApplication.class).run(
+                "--spring.main.web-application-type=servlet", "--server.port=0", "--management.server.port=0",
+                "--spring.mvc.servlet.path=/api", "--management.endpoints.web.exposure.include=*",
+                "--spiffe.mtls.server.allowed-ids=" + AbstractMtlsServerTest.BOB, "--" + excludes(server))) {
+            String actuator = "http://localhost:" + context.getEnvironment().getProperty("local.management.port")
+                    + "/actuator";
+            assertThat(plainStatus(actuator + "/health")).isEqualTo(200);
+            assertThat(plainStatus(actuator + "/health/liveness")).isEqualTo(200);
             assertThat(plainStatus(actuator + "/env")).isEqualTo(401);
         }
     }

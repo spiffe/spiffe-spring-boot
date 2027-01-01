@@ -33,10 +33,9 @@ public class SpiffeWorkloadApiAutoConfiguration {
      * {@code spiffe.workload-api.known-sockets}. With {@code spiffe.workload-api.required=true} it is
      * always created, and waits for a socket to appear before failing. Construction blocks until the first X.509 SVID
      * arrives or {@code spiffe.workload-api.init-timeout} elapses, socket wait included, in which case application
-     * startup fails rather than running without an identity. Up to {@code spiffe.jwt.client.cache-size} JWT-SVIDs are
-     * cached and renewed {@code spiffe.jwt.client.refresh-margin} before expiry,
-     * each fetch is bounded by {@code spiffe.jwt.client.fetch-timeout}, and reconnects back off up to
-     * {@code spiffe.workload-api.max-backoff}. The source is closed when the context shuts down.
+     * startup fails rather than running without an identity. JWT-SVIDs are renewed
+     * {@code spiffe.jwt.client.refresh-margin} before expiry; the other settings are
+     * {@link WorkloadApiIdentitySource.Options#defaults()}. The source is closed when the context shuts down.
      *
      * @param properties  the SPIFFE configuration properties
      * @param environment the environment the Workload API address is resolved from
@@ -60,9 +59,9 @@ public class SpiffeWorkloadApiAutoConfiguration {
         // One budget: the time spent waiting for the socket is taken from the wait for the first SVID.
         Duration remaining = api.getInitTimeout().minusNanos(System.nanoTime() - start);
         Duration initTimeout = remaining.isNegative() || remaining.isZero() ? Duration.ofMillis(1) : remaining;
-        SpiffeProperties.Jwt.Client jwt = properties.getJwt().getClient();
+        WorkloadApiIdentitySource.Options defaults = WorkloadApiIdentitySource.Options.defaults();
         return WorkloadApiIdentitySource.connect(address, new WorkloadApiIdentitySource.Options(initTimeout,
-                jwt.getRefreshMargin(), jwt.getFetchTimeout(), api.getSvidHint(), api.getMaxBackoff(),
-                jwt.getCacheSize()));
+                properties.getJwt().getClient().getRefreshMargin(), defaults.jwtFetchTimeout(), api.getSvidHint(),
+                defaults.maxBackoff(), defaults.jwtCacheSize()));
     }
 }

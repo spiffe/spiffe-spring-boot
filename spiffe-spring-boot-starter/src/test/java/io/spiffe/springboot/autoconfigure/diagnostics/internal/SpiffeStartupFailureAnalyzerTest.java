@@ -1,4 +1,4 @@
-package io.spiffe.springboot.autoconfigure.ssl;
+package io.spiffe.springboot.autoconfigure.diagnostics.internal;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,27 +11,29 @@ import org.springframework.core.io.support.SpringFactoriesLoader;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Tests for {@link SpiffeTomcatBootVersionFailureAnalyzer}.
+ * Tests for {@link SpiffeStartupFailureAnalyzer}.
  */
-class SpiffeTomcatBootVersionFailureAnalyzerTest {
+class SpiffeStartupFailureAnalyzerTest {
 
     @Test
-    @DisplayName("the refusal, wrapped in the web server start failure, is explained with the versions to use")
+    @DisplayName("a refusal wrapped in the web server start failure is reported with its description and action")
     void analyze() {
-        SpiffeTomcatBootVersionException refusal = new SpiffeTomcatBootVersionException("spiffe", "4.0.8");
+        SpiffeStartupException refusal = new SpiffeStartupException("short reason", "what and why", "how to fix");
         Throwable failure = new ApplicationContextException("Unable to start web server",
                 new WebServerException("Unable to create Tomcat", refusal));
 
-        FailureAnalysis analysis = new SpiffeTomcatBootVersionFailureAnalyzer().analyze(failure);
+        FailureAnalysis analysis = new SpiffeStartupFailureAnalyzer().analyze(failure);
 
-        assertThat(analysis.getDescription()).contains("'spiffe'", "Spring Boot 4.0.8", "spiffe.ssl.allowed-ids");
-        assertThat(analysis.getAction()).isEqualTo("Use Spring Boot 4.0.9, 4.1.2 or later.");
+        assertThat(analysis.getDescription()).isEqualTo("what and why");
+        assertThat(analysis.getAction()).isEqualTo("how to fix");
+        assertThat(analysis.getCause()).isSameAs(refusal);
+        assertThat(refusal).hasMessage("short reason");
     }
 
     @Test
     @DisplayName("the analyzer is registered in spring.factories")
     void registered() {
         assertThat(SpringFactoriesLoader.loadFactoryNames(FailureAnalyzer.class, getClass().getClassLoader()))
-                .contains(SpiffeTomcatBootVersionFailureAnalyzer.class.getName());
+                .contains(SpiffeStartupFailureAnalyzer.class.getName());
     }
 }

@@ -1,16 +1,16 @@
 package io.spiffe.springboot.autoconfigure.security;
 
+import io.spiffe.springboot.core.SpiffeIdentitySource;
 import io.spiffe.springboot.jwt.internal.SpiffeJwtSvid;
 import io.spiffe.springboot.security.SpiffeAuthorization;
 import io.spiffe.springboot.security.SpiffeAuthorizationManagers;
-import io.spiffe.springboot.security.SpiffeIdX509PrincipalExtractor;
+import io.spiffe.springboot.test.TestIdentitySource;
 import io.spiffe.springboot.test.TestPki;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.core.Authentication;
@@ -19,7 +19,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.security.web.authentication.preauth.x509.X509PrincipalExtractor;
 
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.List;
 
@@ -27,22 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Tests for the SPIFFE ID extractor, authorization managers and security auto-configuration.
+ * Tests for the authorization managers and security auto-configuration.
  */
 class SpiffeSecurityTest {
 
     private final TestPki pki = TestPki.forTrustDomain("example.org");
-
-    @Test
-    @DisplayName("the principal is the SPIFFE ID; a non-SVID certificate is bad credentials")
-    void extractor() {
-        SpiffeIdX509PrincipalExtractor extractor = new SpiffeIdX509PrincipalExtractor();
-        assertThat(extractor.extractPrincipal(this.pki.issue("spiffe://example.org/a").leaf()))
-                .isEqualTo("spiffe://example.org/a");
-        X509Certificate notAnSvid = this.pki.issueWithoutUriSan().leaf();
-        assertThatThrownBy(() -> extractor.extractPrincipal(notAnSvid))
-                .isInstanceOf(BadCredentialsException.class);
-    }
 
     @Test
     @DisplayName("hasSpiffeId and inTrustDomain authorize on the SPIFFE ID the client certificate proves")
@@ -91,13 +79,16 @@ class SpiffeSecurityTest {
     }
 
     @Test
-    @DisplayName("the extractor bean appears with Spring Security and disappears without it")
+    @DisplayName("no extractor bean, which reads SPIFFE IDs off unverified chains; spiffeAuthz needs Spring Security")
     void autoConfiguration() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(SpiffeSecurityAutoConfiguration.class));
-        runner.run(context -> assertThat(context).hasSingleBean(SpiffeIdX509PrincipalExtractor.class));
+                .withConfiguration(AutoConfigurations.of(SpiffeSecurityAutoConfiguration.class))
+                .withBean(SpiffeIdentitySource.class,
+                        () -> new TestIdentitySource(this.pki, "spiffe://example.org/app"));
+        runner.run(context -> assertThat(context).doesNotHaveBean(X509PrincipalExtractor.class)
+                .hasSingleBean(SpiffeAuthorization.class));
         runner.withClassLoader(new FilteredClassLoader(X509PrincipalExtractor.class))
-                .run(context -> assertThat(context).doesNotHaveBean(SpiffeIdX509PrincipalExtractor.class));
+                .run(context -> assertThat(context).doesNotHaveBean(SpiffeAuthorization.class));
     }
 
     @Test

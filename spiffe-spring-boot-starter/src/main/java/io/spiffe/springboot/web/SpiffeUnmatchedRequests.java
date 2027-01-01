@@ -4,7 +4,7 @@ package io.spiffe.springboot.web;
  * What happens to a request that no rule in {@code spiffe.mtls.server.rules} matches, when there is no
  * {@code spiffe.mtls.server.allowed-ids} to decide.
  * <p>
- * Bound from {@code spiffe.mtls.server.unmatched-requests}.
+ * Bound from {@code spiffe.mtls.server.unmatched-requests}, which defaults to {@link #DENY}.
  */
 public enum SpiffeUnmatchedRequests {
 

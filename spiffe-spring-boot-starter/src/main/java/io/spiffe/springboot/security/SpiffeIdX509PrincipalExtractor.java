@@ -6,15 +6,8 @@ import org.springframework.security.web.authentication.preauth.x509.X509Principa
 
 import java.security.cert.X509Certificate;
 
-/**
- * Makes the SPIFFE ID in the URI SAN the principal name, for http.x509(x -> x.x509PrincipalExtractor(...)).
- * <p>
- * The principal is the string form of the SPIFFE ID read from the client certificate's single {@code spiffe://} URI
- * SAN. A certificate that does not carry exactly one valid {@code spiffe://} URI SAN is rejected with a
- * {@link BadCredentialsException}. This extractor does not verify the certificate chain: that is left to the TLS
- * layer.
- */
-public final class SpiffeIdX509PrincipalExtractor implements X509PrincipalExtractor {
+/** The SPIFFE ID as principal name, unverified: only for chains the peer filter recorded (SpiffeHttpConfigurer). */
+final class SpiffeIdX509PrincipalExtractor implements X509PrincipalExtractor {
 
     @Override
     public Object extractPrincipal(X509Certificate cert) {

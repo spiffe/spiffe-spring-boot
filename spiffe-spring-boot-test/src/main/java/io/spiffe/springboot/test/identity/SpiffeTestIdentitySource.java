@@ -1,8 +1,11 @@
 package io.spiffe.springboot.test.identity;
 
 import io.spiffe.bundle.jwtbundle.JwtBundleSet;
+import io.spiffe.bundle.x509bundle.X509Bundle;
 import io.spiffe.bundle.x509bundle.X509BundleSet;
+import io.spiffe.exception.BundleNotFoundException;
 import io.spiffe.spiffeid.SpiffeId;
+import io.spiffe.spiffeid.TrustDomain;
 import io.spiffe.springboot.core.AbstractSpiffeIdentitySource;
 import io.spiffe.springboot.core.X509Snapshot;
 import io.spiffe.springboot.test.identity.internal.TestTrustDomain;
@@ -21,7 +24,9 @@ import java.util.Set;
  * instead of a Workload API.
  * <p>
  * It holds an X.509-SVID for its SPIFFE ID, valid for an hour either side of its issue time, the trust domain's
- * self-signed CA as its only X.509 bundle, and the trust domain's JWT signing key as its only JWT bundle. JWT-SVIDs are
+ * self-signed CA as its X.509 bundle, and the trust domain's JWT signing key as its only JWT bundle. As if federated
+ * with them, it also answers X.509 bundle lookups for every other test trust domain the JVM has used, such as a
+ * partner's in {@code spiffePeer("spiffe://partner.org/x")}, so callers from there are verified too. JWT-SVIDs are
  * signed locally and stay valid for five minutes. The trust domain's authorities are shared by every source, context
  * and test of the JVM, so the {@code spiffe} SSL bundles of two test applications in the same trust domain trust each
  * other, and a token minted with {@link #mintJwtSvid(String, String, String...)} is accepted by any of them.
@@ -95,6 +100,18 @@ public final class SpiffeTestIdentitySource extends AbstractSpiffeIdentitySource
         } catch (Exception ex) {
             throw new IllegalStateException("Cannot parse the test JWT-SVID", ex);
         }
+    }
+
+    @Override
+    public X509Bundle getBundleForTrustDomain(TrustDomain trustDomain) throws BundleNotFoundException {
+        if (trustDomain.equals(this.spiffeId.getTrustDomain())) {
+            return super.getBundleForTrustDomain(trustDomain);
+        }
+        TestTrustDomain other = TestTrustDomain.find(trustDomain);
+        if (other == null) {
+            throw new BundleNotFoundException("No test X.509 bundle for trust domain " + trustDomain);
+        }
+        return other.x509Bundle();
     }
 
     @Override

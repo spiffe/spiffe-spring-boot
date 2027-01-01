@@ -21,12 +21,13 @@ class SpiffeManagementWebConfigurationTest {
     @DisplayName("the management copy keeps the main registration's filter, order, URL patterns and dispatcher types")
     void copiesTheMainRegistration() {
         FilterRegistrationBean<SpiffePeerAuthorizationFilter> main = new FilterRegistrationBean<>(
-                new SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any())));
+                new SpiffePeerAuthorizationFilter(SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any()),
+                        trustDomain -> null));
         main.setOrder(42);
         main.addUrlPatterns("/actuator/*");
         main.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
 
-        FilterRegistrationBean<?> copy = new SpiffeManagementWebConfiguration()
+        FilterRegistrationBean<?> copy = new SpiffeManagementWebConfiguration.Servlet()
                 .spiffeManagementPeerAuthorizationFilter(main);
 
         assertThat(copy.getFilter()).isSameAs(main.getFilter());

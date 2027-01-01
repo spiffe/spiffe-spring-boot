@@ -23,18 +23,21 @@ import java.util.stream.Stream;
  * <p>
  * The first rule whose paths, and methods if it names any, match the request decides: the caller must present an
  * X.509-SVID with one of that rule's SPIFFE IDs. A request that matches no rule falls to the general list. When that
- * list is empty, {@link SpiffeUnmatchedRequests} decides, and with rules it has to be set. Without rules and without a
+ * list is empty, {@link SpiffeUnmatchedRequests} decides, {@code DENY} unless set. Without rules and without a
  * list there is no check: any request is allowed, with or without an X.509-SVID.
  * <p>
  * Paths are matched the way Spring MVC and WebFlux match them to find a handler: as {@link PathPattern}s, against the
  * path within the application with each segment decoded and its {@code ;parameters} dropped. A rule for
- * {@code /admin/**} therefore also covers {@code /%61dmin/x} and {@code /admin;v=1/x}. A path that a container or
+ * {@code /admin/**} therefore also covers {@code /%61dmin/x} and {@code /admin;v=1/x}. Rule paths are written
+ * without the {@linkplain Settings#servletPath() servlet path}: one that starts with it could mean a path with or
+ * without it, so such settings are not valid. A path that a container or
  * another framework could still read differently is refused outright while rules are in place, whoever the caller
  * is: one with a dot segment, an empty segment, a backslash, or an encoded slash, backslash, dot or percent sign.
  * <p>
  * The policy follows its {@link Settings}: they are read on every request and parsed again only when they have
  * changed. If new settings are invalid, would stop checking the requests that no rule matches, or would leave no rule
- * and no list, the last ones stay in force and a warning is logged.
+ * and no list, the last ones stay in force and a warning is logged. With {@link SpiffeUnmatchedRequests#ALLOW}, new
+ * settings that remove or narrow a rule do apply, and the paths it covered are then no longer checked.
  */
 public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationPolicy {
 
@@ -120,7 +123,7 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         }
     }
 
-    // Only a restart may stop checking requests: a refresh can neither open the fallback nor drop every rule.
+    // A refresh can neither open the fallback nor drop every rule; with the fallback open it may drop one rule.
     private static boolean opens(Settings last, Settings now) {
         return now.leavesUnmatchedUnchecked()
                 && (!last.leavesUnmatchedUnchecked() || (now.rules().isEmpty() && !last.rules().isEmpty()));
@@ -141,10 +144,13 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
      *
      * @param rules      the rules per path, in the order they are tried
      * @param allowedIds the SPIFFE ID patterns for a request that matches no rule
-     * @param unmatched  what happens to a request that matches no rule when {@code allowedIds} is empty; {@code null}
-     *                   when it is not set, which rules without {@code allowedIds} do not accept
+     * @param unmatched   what happens to a request that matches no rule when {@code allowedIds} is empty;
+     *                    {@code null} when it is not set, which denies
+     * @param servletPath the path Spring MVC's {@code DispatcherServlet} is mapped to, such as {@code /api}, which
+     *                    no rule path may start with; empty for the root
      */
-    public record Settings(List<Rule> rules, List<String> allowedIds, SpiffeUnmatchedRequests unmatched) {
+    public record Settings(List<Rule> rules, List<String> allowedIds, SpiffeUnmatchedRequests unmatched,
+            String servletPath) {
 
         /**
          * Creates settings from copies of the lists, so they can be compared with later ones.
@@ -152,6 +158,19 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
         public Settings {
             rules = List.copyOf(rules);
             allowedIds = List.copyOf(allowedIds);
+            Objects.requireNonNull(servletPath, "servletPath");
+        }
+
+        /**
+         * Creates settings for a {@code DispatcherServlet} mapped to the root.
+         *
+         * @param rules      the rules per path, in the order they are tried
+         * @param allowedIds the SPIFFE ID patterns for a request that matches no rule
+         * @param unmatched  what happens to a request that matches no rule when {@code allowedIds} is empty;
+         *                   {@code null} when it is not set, which denies
+         */
+        public Settings(List<Rule> rules, List<String> allowedIds, SpiffeUnmatchedRequests unmatched) {
+            this(rules, allowedIds, unmatched, "");
         }
 
         private boolean leavesUnmatchedUnchecked() {
@@ -191,14 +210,9 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
 
         Compiled(Settings settings) {
             this.settings = settings;
-            this.rules = settings.rules().stream().map(CompiledRule::new).toList();
+            this.rules = settings.rules().stream().map(rule -> new CompiledRule(rule, settings.servletPath())).toList();
             this.allowed = settings.allowedIds().isEmpty() ? null : SpiffeIdMatcher.of(settings.allowedIds());
             boolean fallbackNeeded = !this.rules.isEmpty() && this.allowed == null;
-            if (fallbackNeeded && settings.unmatched() == null) {
-                throw new IllegalArgumentException("spiffe.mtls.server.rules is set, but nothing decides on requests "
-                        + "that no rule matches: set spiffe.mtls.server.allowed-ids, or set "
-                        + "spiffe.mtls.server.unmatched-requests to deny or allow");
-            }
             if (!fallbackNeeded && settings.unmatched() != null) {
                 throw new IllegalArgumentException("spiffe.mtls.server.unmatched-requests only applies to "
                         + "spiffe.mtls.server.rules without spiffe.mtls.server.allowed-ids: remove it");
@@ -214,7 +228,7 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
 
         private final SpiffeIdMatcher allowed;
 
-        CompiledRule(Rule rule) {
+        CompiledRule(Rule rule, String servletPath) {
             if (rule.paths().isEmpty()) {
                 throw new IllegalArgumentException("an mTLS authorization rule needs at least one path: " + rule);
             }
@@ -222,6 +236,18 @@ public final class SpiffeRuleAuthorizationPolicy implements SpiffeAuthorizationP
                 // Checked here for a message that names the rule; a rule never means "any SPIFFE ID" by omission.
                 throw new IllegalArgumentException(
                         "an mTLS authorization rule needs at least one allowed SPIFFE ID: " + rule);
+            }
+            for (String path : rule.paths()) {
+                if (!path.startsWith("/")) {
+                    // A pattern without a leading slash would never match, leaving its paths to the fallback.
+                    throw new IllegalArgumentException("the mTLS authorization rule path " + path
+                            + " must start with /");
+                }
+                if (!servletPath.isEmpty() && (path.equals(servletPath) || path.startsWith(servletPath + "/"))) {
+                    throw new IllegalArgumentException("the mTLS authorization rule path " + path + " starts with "
+                            + "the servlet path " + servletPath + ": write it as in the controller mappings, without "
+                            + "the servlet path, or with a wildcard first segment for another servlet below it");
+                }
             }
             this.paths = rule.paths().stream().map(PathPatternParser.defaultInstance::parse).toList();
             // Spring MVC and WebFlux send HEAD to the GET handler, so a rule on GET without HEAD could be bypassed.

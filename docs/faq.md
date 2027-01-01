@@ -61,9 +61,15 @@ Not covered:
 
 No. Tomcat, Jetty, Reactor Netty and the HTTP clients read the current SVID at every handshake. The `spiffe` health indicator goes DOWN if no new SVID arrives in time (`spiffe.health.min-remaining-ratio`), so you hear about a stalled rotation before the certificate expires.
 
+### My server verifies client certificates with a company CA. Can it also accept SPIFFE workloads? { #company-mtls }
+
+Yes. A client certificate identifies a SPIFFE caller only if the bundle of its trust domain verifies the chain, so the company CA's certificates never count as SPIFFE callers, even one that claims a SPIFFE ID. Put both CAs in the trust store of the server's bundle and set `server.ssl.client-auth` yourself, as it defaults to `need` only on SPIFFE bundles. `spiffe.ssl.allowed-ids` does not apply there: authorize callers with `spiffe.mtls.server.allowed-ids` or rules. A `spiffe` bundle next to a company one in `server.ssl.server-name-bundles` cannot ask for client certificates ([details](features.md#client-certificate-check)).
+
 ### Can Kafka, RabbitMQ, Redis or MongoDB clients use the `spiffe` bundle? { #other-clients }
 
 Spring Boot reads the bundle once, when it builds the client; none of these integrations listens for bundle updates. What matters is what it reads. The bundle's SSL context and its managers read the current SVID at every handshake, so a client built from them follows rotation; its key store is a copy of the SVID it was built from. The starter's tests check both: an SSL context and a key manager taken before a rotation present the new SVID, and the key store keeps the first one.
+
+The bundle's trust store (`getStores()`) holds the authorities of your own trust domain only, since SPIFFE Federation forbids merging trust domains into one store. A client that reads it can reach peers of your trust domain only; peers of federated trust domains need a client that uses the bundle's SSL context or managers, which validate each peer against its own trust domain's bundle. None of the integrations below reads the trust store.
 
 What each integration reads, from Spring Boot 4.2.0's classes. None of these has been run against a real broker or database:
 
@@ -80,7 +86,7 @@ What each integration reads, from Spring Boot 4.2.0's classes. None of these has
 | Redis, Lettuce | `spring.data.redis.ssl.bundle` | The managers, in a Netty context: as RabbitMQ Streams |
 | Couchbase | `spring.couchbase.env.ssl.bundle` | The trust manager only: the server is checked by its SPIFFE ID, and the client presents no certificate |
 
-Spring Boot 4.2.0 has no SSL bundle property for Pulsar, Artemis or ActiveMQ. Spring gRPC is a separate project and is not covered here. On either side the other end must speak SPIFFE too: the bundle's trust manager accepts only an SVID from a trusted bundle, so the broker or database must present one, and to accept the client's SVID it must trust your trust domain's bundle (an agent-side helper that writes the SVID and bundle to files is the usual way).
+Spring Boot 4.2.0 has no SSL bundle property for Pulsar, Artemis or ActiveMQ. Spring Boot's gRPC server and client (`spring-boot-starter-grpc-server` and `-client`) take the bundle too: `spring.grpc.server.ssl.bundle=spiffe` with `spring.grpc.server.ssl.client-auth=require`, and `spring.grpc.client.channel.<name>.ssl.bundle=spiffe`. They read the managers: the starter's tests show the server following rotation and applying `spiffe.ssl.allowed-ids` to callers at the handshake, and the client connecting with its SVID. Peers are not checked again on resumed sessions. `spring.grpc.server.ssl.secure=false` and a channel's `bypass-certificate-validation=true` replace the bundle's trust manager with one that accepts any certificate, so leave them unset. The peer filter, `@SpiffePeer` and the SPIFFE `JwtDecoder` apply to servlet and WebFlux applications only, not to gRPC calls. On either side the other end must speak SPIFFE too: the bundle's trust manager accepts only an SVID from a trusted bundle, so the broker or database must present one, and to accept the client's SVID it must trust your trust domain's bundle (an agent-side helper that writes the SVID and bundle to files is the usual way).
 
 ### Startup fails waiting for the first SVID. What should I check? { #startup-timeout }
 
@@ -106,4 +112,4 @@ It depends on the property, and it is never an accidental "any ID": an empty `sp
 
 The peer authorization filter exempts only the Actuator health endpoints by default: `/actuator/health/**`, following your `management.endpoints.web.base-path` and `management.endpoints.web.path-mapping.health`, plus `/livez` and `/readyz` when `management.endpoint.health.probes.add-additional-paths=true`, below `spring.mvc.servlet.path` if you set one (canonical paths only). If your probes hit other paths, add them to `spiffe.mtls.server.exclude-paths`.
 
-If the probes cannot complete the TLS handshake, serve Actuator on a separate management port without TLS. The filter runs there too, so on a plain HTTP port only the health endpoints answer. To let a caller such as Prometheus read the others, set `management.server.ssl.bundle=spiffe` and `management.server.ssl.client-auth=want`, and give it a [rule](features.md#authorization-rules).
+With a SPIFFE bundle, the main server needs a client certificate by default, so probes on it cannot complete the TLS handshake: set `server.ssl.client-auth=want`, or serve Actuator on a separate management port without TLS. The filter runs there too, so on a plain HTTP port only the health endpoints answer. To let a caller such as Prometheus read the others, set `management.server.ssl.bundle=spiffe` and `management.server.ssl.client-auth=want`, and give it a [rule](features.md#authorization-rules).

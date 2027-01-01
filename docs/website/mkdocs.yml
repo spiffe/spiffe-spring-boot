@@ -40,6 +40,7 @@ nav:
   - Properties: properties.md
   - Testing your app: testing-your-app.md
   - Testing: testing.md
+  - Security model: security-model.md
   - FAQ: faq.md
   - Community: community.md
 extra:

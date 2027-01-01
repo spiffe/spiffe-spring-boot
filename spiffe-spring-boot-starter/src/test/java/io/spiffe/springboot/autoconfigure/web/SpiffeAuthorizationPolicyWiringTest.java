@@ -67,21 +67,24 @@ class SpiffeAuthorizationPolicyWiringTest {
     }
 
     @Test
-    @DisplayName("a rule may include spring.mvc.servlet.path, which means nothing to WebFlux")
+    @DisplayName("a rule path with spring.mvc.servlet.path stops startup and is refused on refresh; WebFlux ignores it")
     void ruleWithServletPath() {
         String[] settings = { "spring.mvc.servlet.path=/api/", "spiffe.mtls.server.allowed-ids=*",
                 "spiffe.mtls.server.rules[0].paths=/api/admin/**",
                 "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ns/ops/*" };
         AutoConfigurations mvc = AutoConfigurations.of(DispatcherServletAutoConfiguration.class);
-        this.servlet.withConfiguration(mvc).withPropertyValues(settings).run(context -> {
-            assertThat(allowsStranger(context)).isFalse();
-            SpiffeProperties.Mtls.Server.Rule rule = context.getBean(SpiffeProperties.class).getMtls().getServer()
-                    .getRules().get(0);
-            rule.setPaths(List.of("/api/other/**"));
-            assertThat(allowsStranger(context)).isTrue();
-            rule.setPaths(List.of("/api/admin/**"));
-            assertThat(allowsStranger(context)).as("a rule changed while running").isFalse();
-        });
+        this.servlet.withConfiguration(mvc).withPropertyValues(settings).run(context -> assertThat(context)
+                .getFailure().rootCause().hasMessageContaining("starts with the servlet path /api"));
+        this.servlet.withConfiguration(mvc).withPropertyValues(settings)
+                .withPropertyValues("spiffe.mtls.server.rules[0].paths=/admin/**").run(context -> {
+                    assertThat(allowsStranger(context)).isFalse();
+                    SpiffeProperties.Mtls.Server.Rule rule = context.getBean(SpiffeProperties.class).getMtls()
+                            .getServer().getRules().get(0);
+                    rule.setPaths(List.of("/api/admin/**"));
+                    assertThat(allowsStranger(context)).as("the refresh is refused").isFalse();
+                    rule.setPaths(List.of("/other/**"));
+                    assertThat(allowsStranger(context)).isTrue();
+                });
         this.reactive.withConfiguration(mvc).withPropertyValues(settings)
                 .run(context -> assertThat(allowsStranger(context)).isTrue());
     }
@@ -119,16 +122,19 @@ class SpiffeAuthorizationPolicyWiringTest {
     }
 
     @Test
-    @DisplayName("rules that do not say what happens to other requests fail startup")
-    void rulesWithoutFallback() {
+    @DisplayName("rules without allowed-ids or unmatched-requests refuse the requests that no rule matches")
+    void rulesWithoutFallbackDeny() {
         String[] rule = { "spiffe.mtls.server.rules[0].paths=/admin/**",
-                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org" };
-        this.servlet.withPropertyValues(rule).run(context -> assertThat(context).hasFailed());
-        this.reactive.withPropertyValues(rule).run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
-                    .hasMessageContaining("set spiffe.mtls.server.unmatched-requests to deny or allow");
-        });
+                "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ops" };
+        for (var runner : List.of(this.servlet, this.reactive)) {
+            runner.withPropertyValues(rule).run(context -> {
+                SpiffeRuleAuthorizationPolicy policy = context.getBean(SpiffeRuleAuthorizationPolicy.class);
+                assertThat(policy.authorize(new SpiffeAuthorizationPolicy.Request(
+                        SpiffeId.parse("spiffe://example.org/app"), "GET", "/catalog")).allowed()).isFalse();
+                assertThat(policy.authorize(new SpiffeAuthorizationPolicy.Request(null, "GET", "/catalog"))
+                        .allowed()).isFalse();
+            });
+        }
     }
 
     @Test

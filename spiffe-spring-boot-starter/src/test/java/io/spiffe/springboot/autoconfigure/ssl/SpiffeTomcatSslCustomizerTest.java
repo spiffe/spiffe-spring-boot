@@ -1,5 +1,6 @@
 package io.spiffe.springboot.autoconfigure.ssl;
 
+import io.spiffe.springboot.autoconfigure.diagnostics.internal.SpiffeStartupFailureAnalyzer;
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import io.spiffe.springboot.ssl.SpiffeSslBundle;
 import io.spiffe.springboot.test.TestIdentitySource;
@@ -51,7 +52,7 @@ class SpiffeTomcatSslCustomizerTest {
     @Test
     @DisplayName("on such a version, a Tomcat serving a SPIFFE bundle fails to start with an analyzed failure")
     void refusesVersion() {
-        SpiffeTomcatBootVersionFailureAnalyzer analyzer = new SpiffeTomcatBootVersionFailureAnalyzer();
+        SpiffeStartupFailureAnalyzer analyzer = new SpiffeStartupFailureAnalyzer();
         assertThatThrownBy(() -> start("4.1.1", this.spiffe, false))
                 .satisfies(ex -> assertThat(analyzer.analyze(ex).getAction()).contains("4.0.9, 4.1.2 or later"));
         assertThatThrownBy(() -> start("4.1.1", this.spiffe, true)).as("server-name bundle")

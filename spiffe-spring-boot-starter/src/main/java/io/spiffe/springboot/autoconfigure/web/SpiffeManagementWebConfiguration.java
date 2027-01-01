@@ -1,32 +1,54 @@
 package io.spiffe.springboot.autoconfigure.web;
 
+import io.spiffe.springboot.core.SpiffeIdentitySource;
+import jakarta.servlet.Filter;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /**
- * Runs the servlet peer filter on an Actuator server on its own port ({@code management.server.port}) too.
+ * Applies the check of mixed bundles and, in a servlet application, the peer filter to an Actuator server on its own
+ * port ({@code management.server.port}).
  * <p>
- * Spring Boot runs that server in a child context, which does not take the main context's servlet filters. A reactive
- * one does take its web filters, so WebFlux needs nothing here.
+ * Spring Boot runs that server in a child context, which does not apply the main context's server customizers or
+ * servlet filters, but does apply Spring Security's filter chain. That chain's SPIFFE X.509 authentication needs the
+ * caller the peer filter records. A reactive child context already applies the main context's web filters.
  */
 @ManagementContextConfiguration(value = ManagementContextType.CHILD, proxyBeanMethods = false)
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnBean(name = "spiffePeerAuthorizationFilter", value = FilterRegistrationBean.class)
+@ConditionalOnBean(SpiffeIdentitySource.class)
+@ConditionalOnBooleanProperty(name = "spiffe.enabled", matchIfMissing = true)
 class SpiffeManagementWebConfiguration {
 
     @Bean
-    FilterRegistrationBean<?> spiffeManagementPeerAuthorizationFilter(
-            @Qualifier("spiffePeerAuthorizationFilter") FilterRegistrationBean<?> main) {
-        FilterRegistrationBean<?> registration = new FilterRegistrationBean<>(main.getFilter());
-        registration.setOrder(main.getOrder());
-        registration.setEnabled(main.isEnabled());
-        registration.setUrlPatterns(main.getUrlPatterns());
-        registration.setDispatcherTypes(main.determineDispatcherTypes());
-        return registration;
+    SpiffeClientCertificateCheck spiffeManagementClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
+        return new SpiffeClientCertificateCheck("management.server.ssl", bundles, false);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnBean(name = "spiffePeerAuthorizationFilter", value = FilterRegistrationBean.class)
+    static class Servlet {
+
+        @Bean
+        FilterRegistrationBean<?> spiffeManagementPeerAuthorizationFilter(
+                @Qualifier("spiffePeerAuthorizationFilter") FilterRegistrationBean<?> main) {
+            // The starter's filter strips Spring MVC's servlet path, which the management server does not have.
+            Filter filter = (main instanceof SpiffeWebAutoConfiguration.PeerFilterRegistration starter)
+                    ? starter.managementFilter() : main.getFilter();
+            FilterRegistrationBean<?> registration = new FilterRegistrationBean<>(filter);
+            registration.setOrder(main.getOrder());
+            registration.setEnabled(main.isEnabled());
+            registration.setUrlPatterns(main.getUrlPatterns());
+            registration.setDispatcherTypes(main.determineDispatcherTypes());
+            return registration;
+        }
     }
 }

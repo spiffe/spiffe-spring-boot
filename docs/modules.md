@@ -6,7 +6,7 @@ description: "The SPIFFE Spring Boot artifacts, the dependencies they bring, and
 
 Most applications need exactly one dependency: `spiffe-spring-boot-starter`. It holds all the auto-configuration and brings in the Spring-free core. Add `spiffe-spring-boot-test` at test scope to [test your application](testing-your-app.md) without an agent.
 
-![The modules: starter and core](img/modules.svg){ width="100%" }
+![The modules: starter, core and test support](img/modules.svg){ width="100%" }
 
 <!-- cols: 2,3 -->
 | Artifact | Purpose |
@@ -51,7 +51,7 @@ The types an application uses are outside the `autoconfigure` packages, which ho
 | Package | Types |
 |-----------------------------|-------------------------------------------|
 | `io.spiffe.springboot.web` | `@SpiffePeer`, `SpiffePeers`, `SpiffeAuthorizationPolicy`, `SpiffeAuthorizationMode`, `SpiffePeerDenialListener`, `SpiffePeerDenial`, the peer filters and argument resolvers |
-| `io.spiffe.springboot.security` | `SpiffeHttpConfigurer`, `SpiffeServerHttpSecurity`, `SpiffeAuthorizationManagers`, `SpiffeAuthorization`, `SpiffeIdX509PrincipalExtractor` |
+| `io.spiffe.springboot.security` | `SpiffeHttpConfigurer`, `SpiffeServerHttpSecurity`, `SpiffeAuthorizationManagers`, `SpiffeAuthorization` |
 | `io.spiffe.springboot.jwt` | `SpiffeJwtDecoder`, `SpiffeJwtAudienceResolver`, `SpiffeJwtClientHttpRequestInterceptor`, `SpiffeJwtExchangeFilterFunction` |
 | `io.spiffe.springboot.ssl` | `SpiffeSslBundle`, `SpiffeSslBundleRegistrar` |
 | `io.spiffe.springboot.actuate` | `SpiffeHealthIndicator`, `SpiffeInfoContributor` |

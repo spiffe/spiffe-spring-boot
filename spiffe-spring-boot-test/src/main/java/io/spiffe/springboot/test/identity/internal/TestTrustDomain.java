@@ -93,6 +93,16 @@ public final class TestTrustDomain {
     }
 
     /**
+     * Returns the trust domain's authorities if a test of this JVM has used it, without creating them.
+     *
+     * @param trustDomain the trust domain
+     * @return its authorities, or {@code null} when no test has used it
+     */
+    public static TestTrustDomain find(TrustDomain trustDomain) {
+        return DOMAINS.get(trustDomain);
+    }
+
+    /**
      * Returns the X.509 bundle holding this trust domain's CA certificate.
      *
      * @return the X.509 bundle

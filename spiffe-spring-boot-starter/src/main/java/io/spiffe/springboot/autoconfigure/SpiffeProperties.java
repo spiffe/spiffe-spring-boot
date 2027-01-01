@@ -34,7 +34,6 @@ public class SpiffeProperties {
 
     private final Health health = new Health();
 
-
     /**
      * Returns whether the SPIFFE auto-configurations are enabled ({@code spiffe.enabled}); defaults to {@code true}.
      *
@@ -98,7 +97,6 @@ public class SpiffeProperties {
         return this.health;
     }
 
-
     /**
      * Where and how to reach a node agent's Workload API.
      * <p>
@@ -120,9 +118,6 @@ public class SpiffeProperties {
 
         /** Paths probed, in order, when neither socket nor SPIFFE_ENDPOINT_SOCKET is set. */
         private List<String> knownSockets = new ArrayList<>(WorkloadApiAddress.KNOWN_SOCKETS);
-
-        /** Upper bound for the reconnect backoff when the agent goes away. */
-        private Duration maxBackoff = Duration.ofSeconds(30);
 
         /**
          * Returns the explicit Workload API socket address ({@code spiffe.workload-api.socket}).
@@ -231,26 +226,6 @@ public class SpiffeProperties {
         public void setKnownSockets(List<String> knownSockets) {
             this.knownSockets = knownSockets;
         }
-
-        /**
-         * Returns the upper bound for the reconnect backoff when the agent goes away
-         * ({@code spiffe.workload-api.max-backoff}); defaults to 30 seconds.
-         *
-         * @return the maximum reconnect backoff
-         */
-        public Duration getMaxBackoff() {
-            return this.maxBackoff;
-        }
-
-        /**
-         * Sets the upper bound for the reconnect backoff when the agent goes away
-         * ({@code spiffe.workload-api.max-backoff}).
-         *
-         * @param maxBackoff the maximum reconnect backoff
-         */
-        public void setMaxBackoff(Duration maxBackoff) {
-            this.maxBackoff = maxBackoff;
-        }
     }
 
     /**
@@ -262,9 +237,6 @@ public class SpiffeProperties {
 
         /** Register the SPIFFE SSL bundle(s). */
         private boolean enabled = true;
-
-        /** Name of the default bundle, as used in server.ssl.bundle or spring.http.clients.ssl.bundle. */
-        private String bundleName = "spiffe";
 
         /** Peer SPIFFE IDs the default bundle accepts; empty means the workload's own trust domain only, * any. */
         private List<String> allowedIds = new ArrayList<>();
@@ -289,25 +261,6 @@ public class SpiffeProperties {
          */
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
-        }
-
-        /**
-         * Returns the name of the default bundle, as used in {@code server.ssl.bundle} or
-         * {@code spring.http.clients.ssl.bundle} ({@code spiffe.ssl.bundle-name}); defaults to {@code spiffe}.
-         *
-         * @return the default bundle name
-         */
-        public String getBundleName() {
-            return this.bundleName;
-        }
-
-        /**
-         * Sets the name of the default bundle ({@code spiffe.ssl.bundle-name}).
-         *
-         * @param bundleName the default bundle name
-         */
-        public void setBundleName(String bundleName) {
-            this.bundleName = bundleName;
         }
 
         /**
@@ -428,15 +381,15 @@ public class SpiffeProperties {
             private List<Rule> rules = new ArrayList<>();
 
             /**
-             * What happens to a request that no rule matches: deny refuses it, allow lets it through unchecked.
-             * Required when rules are set without allowed-ids.
+             * What happens to a request that no rule matches, when rules are set without allowed-ids: deny refuses it,
+             * allow lets it through unchecked.
              */
             private SpiffeUnmatchedRequests unmatchedRequests;
 
             /**
              * Returns what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
              *
-             * @return the choice, or {@code null} when it is not set
+             * @return the choice, or {@code null} when it is not set, which denies
              */
             public SpiffeUnmatchedRequests getUnmatchedRequests() {
                 return this.unmatchedRequests;
@@ -445,8 +398,8 @@ public class SpiffeProperties {
             /**
              * Sets what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
              *
-             * @param unmatchedRequests the choice; required when there are rules and no {@code allowed-ids}, and
-             *                          refused at startup otherwise
+             * @param unmatchedRequests the choice; it applies to rules without {@code allowed-ids}, and is refused at
+             *                          startup otherwise
              */
             public void setUnmatchedRequests(SpiffeUnmatchedRequests unmatchedRequests) {
                 this.unmatchedRequests = unmatchedRequests;
@@ -662,12 +615,6 @@ public class SpiffeProperties {
             /** Renew a cached JWT-SVID when it has less than this left. */
             private Duration refreshMargin = Duration.ofMinutes(1);
 
-            /** How many audience sets keep a cached JWT-SVID; the least recently used one is evicted beyond that. */
-            private int cacheSize = 256;
-
-            /** Deadline of each JWT-SVID fetch from the Workload API. */
-            private Duration fetchTimeout = Duration.ofSeconds(10);
-
             /**
              * Returns the audience used when neither the request nor the host map names one
              * ({@code spiffe.jwt.client.default-audience}); unset by default.
@@ -766,48 +713,6 @@ public class SpiffeProperties {
             public void setRefreshMargin(Duration refreshMargin) {
                 this.refreshMargin = refreshMargin;
             }
-
-            /**
-             * Returns how many audience sets keep a cached JWT-SVID ({@code spiffe.jwt.client.cache-size}); defaults
-             * to 256.
-             * <p>
-             * The bound matters when audiences come from request data: without it every new audience would stay
-             * cached. Beyond it, the least recently used entry is evicted.
-             *
-             * @return the maximum number of cached JWT-SVIDs
-             */
-            public int getCacheSize() {
-                return this.cacheSize;
-            }
-
-            /**
-             * Sets how many audience sets keep a cached JWT-SVID ({@code spiffe.jwt.client.cache-size}).
-             *
-             * @param cacheSize the maximum number of cached JWT-SVIDs, at least 1
-             */
-            public void setCacheSize(int cacheSize) {
-                this.cacheSize = cacheSize;
-            }
-
-            /**
-             * Returns the deadline of each JWT-SVID fetch from the Workload API
-             * ({@code spiffe.jwt.client.fetch-timeout}); defaults to 10 seconds.
-             *
-             * @return the JWT-SVID fetch timeout
-             */
-            public Duration getFetchTimeout() {
-                return this.fetchTimeout;
-            }
-
-            /**
-             * Sets the deadline of each JWT-SVID fetch from the Workload API
-             * ({@code spiffe.jwt.client.fetch-timeout}).
-             *
-             * @param fetchTimeout the JWT-SVID fetch timeout
-             */
-            public void setFetchTimeout(Duration fetchTimeout) {
-                this.fetchTimeout = fetchTimeout;
-            }
         }
 
         /**
@@ -898,33 +803,8 @@ public class SpiffeProperties {
      */
     public static class Health {
 
-        /** Report DOWN when the X.509 SVID has less than this left; unset by default, so min-remaining-ratio applies. */
-        private Duration minRemaining;
-
         /** Report DOWN when the X.509 SVID has less than this fraction of its lifetime left, which means rotation has stalled. */
         private double minRemainingRatio = 0.2;
-
-        /**
-         * Returns the minimum remaining X.509 SVID lifetime below which health reports {@code DOWN}
-         * ({@code spiffe.health.min-remaining}); unset by default.
-         * <p>
-         * When set, it replaces {@link #getMinRemainingRatio()}.
-         *
-         * @return the minimum remaining SVID lifetime, or {@code null} to use the ratio
-         */
-        public Duration getMinRemaining() {
-            return this.minRemaining;
-        }
-
-        /**
-         * Sets the minimum remaining X.509 SVID lifetime below which health reports {@code DOWN}
-         * ({@code spiffe.health.min-remaining}).
-         *
-         * @param minRemaining the minimum remaining SVID lifetime, or {@code null} to use the ratio
-         */
-        public void setMinRemaining(Duration minRemaining) {
-            this.minRemaining = minRemaining;
-        }
 
         /**
          * Returns the fraction of the X.509 SVID's lifetime below which health reports {@code DOWN}
@@ -949,5 +829,4 @@ public class SpiffeProperties {
             this.minRemainingRatio = minRemainingRatio;
         }
     }
-
 }

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The peer filter decides on the path and the method the handler gets, on running servers: {@code /admin/**} and
@@ -78,7 +79,7 @@ class AuthorizedRequestIntegrationTest {
             this.type = type;
             this.prefix = prefix;
             // Only the servlet path may be part of a rule; the base path of WebFlux is a context path.
-            this.rules = type.equals("servlet") ? List.of("/admin/**", "/api/admin/**") : List.of("/admin/**");
+            this.rules = List.of("/admin/**");
             this.configuration = configuration;
         }
 
@@ -199,7 +200,7 @@ class AuthorizedRequestIntegrationTest {
     @EnumSource(names = { "TOMCAT", "JETTY" })
     @DisplayName("the rule for another servlet keeps matching that servlet's whole path")
     void otherServlet(Server server) throws Exception {
-        for (String rule : List.of("/api/console/**", "/*/console/**")) {
+        for (String rule : List.of("/*/console/**")) {
             try (ConfigurableApplicationContext context = server.start(server.prefix,
                     "--spiffe.mtls.server.exclude-paths=/api/actuator/**",
                     "--spiffe.mtls.server.rules[0].paths=" + rule)) {
@@ -208,6 +209,26 @@ class AuthorizedRequestIntegrationTest {
                 assertThat(this.carol.get(url(context, "/api/actuator/health")).status()).as("excluded").isEqualTo(200);
             }
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = { "TOMCAT", "JETTY" })
+    @DisplayName("a rule path that starts with the servlet path stops startup, as it could be read two ways")
+    void servletPathRule(Server server) {
+        for (String rule : List.of("/api/**", "/api/admin/**", "/api")) {
+            assertThatThrownBy(() -> server.start(server.prefix, "--spiffe.mtls.server.rules[0].paths=" + rule,
+                    "--spiffe.mtls.server.rules[1].paths=/admin/**",
+                    "--spiffe.mtls.server.rules[1].allowed-ids=" + BOB).close())
+                    .as(rule).rootCause().hasMessageContaining("starts with the servlet path /api");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = { "TOMCAT", "NETTY" })
+    @DisplayName("a rule path without a leading slash stops startup, rather than leave its paths unchecked")
+    void relativeRulePath(Server server) {
+        assertThatThrownBy(() -> server.start("--spiffe.mtls.server.rules[0].paths=admin/**").close())
+                .rootCause().hasMessageContaining("rule path admin/** must start with /");
     }
 
     @RestController

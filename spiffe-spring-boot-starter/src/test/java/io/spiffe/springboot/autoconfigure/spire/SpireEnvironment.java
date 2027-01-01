@@ -265,7 +265,6 @@ final class SpireEnvironment {
         args.put("spiffe.workload-api.socket", "unix://" + AGENT_SOCKET);
         args.put("spiffe.workload-api.svid-hint", workload.hint());
         args.put("spiffe.workload-api.init-timeout", "20s");
-        args.put("spiffe.workload-api.max-backoff", "2s");
         Set<String> excludes = new LinkedHashSet<>(OTHER_SERVERS);
         for (String property : properties) {
             if (property.startsWith(EXCLUDE)) {
