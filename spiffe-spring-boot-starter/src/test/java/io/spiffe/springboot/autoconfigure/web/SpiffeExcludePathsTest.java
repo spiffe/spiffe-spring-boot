@@ -19,7 +19,7 @@ class SpiffeExcludePathsTest {
     @Test
     @DisplayName("by default the Actuator endpoints and the error page are excluded")
     void defaults() {
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment()))
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), ""))
                 .containsExactly("/actuator/**", "/error");
     }
 
@@ -27,7 +27,7 @@ class SpiffeExcludePathsTest {
     @DisplayName("the default follows management.endpoints.web.base-path")
     void customBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/manage/");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment))
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, ""))
                 .containsExactly("/manage/**", "/error");
     }
 
@@ -35,23 +35,34 @@ class SpiffeExcludePathsTest {
     @DisplayName("an Actuator base path of / excludes nothing but the error page, never the whole application")
     void rootBasePath() {
         MockEnvironment environment = new MockEnvironment().withProperty("management.endpoints.web.base-path", "/");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment)).containsExactly("/error");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, "")).containsExactly("/error");
     }
 
     @Test
     @DisplayName("configured exclude paths replace the default, and an empty list excludes nothing")
     void configured() {
         this.server.setExcludePaths(List.of("/probe"));
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment())).containsExactly("/probe");
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), ""))
+                .containsExactly("/probe");
         this.server.setExcludePaths(List.of());
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment())).isEmpty();
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), "")).isEmpty();
     }
 
     @Test
     @DisplayName("the error page follows server.error.path")
     void errorPath() {
         MockEnvironment environment = new MockEnvironment().withProperty("server.error.path", "/oops");
-        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment))
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, environment, ""))
                 .containsExactly("/actuator/**", "/oops");
+    }
+
+    @Test
+    @DisplayName("the default is below Spring MVC's servlet path, and configured paths are taken as written")
+    void servletPath() {
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), "/api"))
+                .containsExactly("/api/actuator/**", "/api/error");
+        this.server.setExcludePaths(List.of("/api/public/**"));
+        assertThat(SpiffeWebAutoConfiguration.excludePaths(this.server, new MockEnvironment(), "/api"))
+                .containsExactly("/api/public/**");
     }
 }
