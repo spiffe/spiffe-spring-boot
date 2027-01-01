@@ -126,6 +126,34 @@ public final class TestPki {
                 .map(uri -> new GeneralName(GeneralName.uniformResourceIdentifier, uri)).toArray(GeneralName[]::new));
     }
 
+    /** An SVID signed by an intermediate CA that expires at intermediateNotAfter: chain is leaf, intermediate. */
+    public Issued issueViaIntermediate(String spiffeId, Instant intermediateNotAfter) {
+        try {
+            Instant now = Instant.now();
+            KeyPair intermediateKeys = keyPair();
+            X500Name intermediateName = new X500Name("CN=" + this.trustDomain + " test intermediate " + serial());
+            X509Certificate intermediate = sign(new JcaX509v3CertificateBuilder(
+                    new X500Name("CN=" + this.trustDomain + " test CA"), serial(),
+                    Date.from(now.minus(Duration.ofHours(1))), Date.from(intermediateNotAfter), intermediateName,
+                    intermediateKeys.getPublic())
+                    .addExtension(Extension.basicConstraints, true, new BasicConstraints(true))
+                    .addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign | KeyUsage.cRLSign)),
+                    this.caKeys.getPrivate());
+            KeyPair keys = keyPair();
+            X509Certificate leaf = sign(new JcaX509v3CertificateBuilder(intermediateName, serial(),
+                    Date.from(now.minus(Duration.ofHours(1))), Date.from(now.plus(Duration.ofHours(1))),
+                    new X500Name("O=SPIFFE"), keys.getPublic())
+                    .addExtension(Extension.basicConstraints, true, new BasicConstraints(false))
+                    .addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature))
+                    .addExtension(Extension.subjectAlternativeName, false, new GeneralNames(
+                            new GeneralName(GeneralName.uniformResourceIdentifier, spiffeId))),
+                    intermediateKeys.getPrivate());
+            return new Issued(new X509Certificate[] { leaf, intermediate }, keys.getPrivate());
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
     private Issued issue(Instant notBefore, Instant notAfter, GeneralName... sans) {
         try {
             KeyPair keys = keyPair();
@@ -153,8 +181,13 @@ public final class TestPki {
 
     private X509Certificate sign(X509v3CertificateBuilder builder)
             throws OperatorCreationException, CertificateException {
+        return sign(builder, this.caKeys.getPrivate());
+    }
+
+    private static X509Certificate sign(X509v3CertificateBuilder builder, PrivateKey key)
+            throws OperatorCreationException, CertificateException {
         return new JcaX509CertificateConverter()
-                .getCertificate(builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(this.caKeys.getPrivate())));
+                .getCertificate(builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(key)));
     }
 
     private static BigInteger serial() {

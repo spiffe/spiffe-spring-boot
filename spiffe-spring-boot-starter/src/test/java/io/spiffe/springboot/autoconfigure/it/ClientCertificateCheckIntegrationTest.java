@@ -136,13 +136,33 @@ class ClientCertificateCheckIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "tomcat", "netty" })
-    @DisplayName("a server that mixes SPIFFE and other bundles starts and identifies SPIFFE callers")
-    void otherServerNameBundle(String server) throws Exception {
-        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
-                "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
-                "--server.ssl.server-name-bundles[0].bundle=company", "--server.ssl.client-auth=need"))) {
-            assertThat(get(context, client(HOME.issue(BOB), HOME), "/hello")).isEqualTo("200 " + BOB);
+    @DisplayName("a server that mixes SPIFFE and other bundles and asks for client certificates stops startup")
+    void otherServerNameBundle(String server) {
+        for (String main : List.of("spiffe", "company")) {
+            String other = main.equals("spiffe") ? "company" : "spiffe";
+            assertThatThrownBy(() -> run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=" + main,
+                    "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
+                    "--server.ssl.server-name-bundles[0].bundle=" + other, "--server.ssl.client-auth=want")).close())
+                    .as(main).rootCause().hasMessageContaining("server.ssl.client-auth=want asks for client"
+                            + " certificates on a server that mixes SPIFFE bundles");
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "netty" })
+    @DisplayName("without client-auth, a server that mixes SPIFFE and other bundles keeps none, with a warning")
+    void otherServerNameBundleWithoutClientAuth(String server, CapturedOutput output) throws Exception {
+        for (String main : List.of("spiffe", "company")) {
+            String other = main.equals("spiffe") ? "company" : "spiffe";
+            try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE,
+                    "--server.ssl.bundle=" + main, "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
+                    "--server.ssl.server-name-bundles[0].bundle=" + other))) {
+                assertThat(get(context, client(null, main.equals("spiffe") ? HOME : COMPANY), "/actuator-like/ping"))
+                        .isEqualTo("200 pong");
+            }
+        }
+        assertThat(output.toString().split("server.ssl.client-auth is not set on a server that mixes SPIFFE bundles",
+                -1)).hasSize(3);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -266,19 +286,6 @@ class ClientCertificateCheckIntegrationTest {
         try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE,
                 "--server.ssl.bundle=company"))) {
             assertThat(get(context, client(null, COMPANY), "/actuator-like/ping")).isEqualTo("200 pong");
-        }
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "tomcat", "netty" })
-    @DisplayName("the need default stays off a server that also serves a bundle that is not a SPIFFE bundle")
-    void otherServerNameBundleKeepsBootDefault(String server, CapturedOutput output) throws Exception {
-        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
-                "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
-                "--server.ssl.server-name-bundles[0].bundle=company"))) {
-            assertThat(get(context, client(null, HOME), "/actuator-like/ping")).isEqualTo("200 pong");
-            assertThat(output).contains("WARN").contains("server.ssl.client-auth is not set and"
-                    + " server.ssl.server-name-bundles includes a bundle that is not a SPIFFE bundle");
         }
     }
 

@@ -64,7 +64,7 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
      * <p>
      * A client certificate identifies a caller only if the bundle of its own trust domain, from {@code bundles},
      * verifies its chain, whatever CAs the server's TLS trusts: a certificate from another CA, such as a company one,
-     * never identifies a SPIFFE caller. Verified chains are cached per leaf certificate until that bundle changes.
+     * never identifies a SPIFFE caller. Verified chains are cached until that bundle changes.
      *
      * @param policy  decides on every request that is not excluded
      * @param bundles the X.509 bundles per trust domain, such as the application's

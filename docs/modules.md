@@ -51,7 +51,7 @@ The types an application uses are outside the `autoconfigure` packages, which ho
 | Package | Types |
 |-----------------------------|-------------------------------------------|
 | `io.spiffe.springboot.web` | `@SpiffePeer`, `SpiffePeers`, `SpiffeAuthorizationPolicy`, `SpiffeAuthorizationMode`, `SpiffePeerDenialListener`, `SpiffePeerDenial`, the peer filters and argument resolvers |
-| `io.spiffe.springboot.security` | `SpiffeHttpConfigurer`, `SpiffeServerHttpSecurity`, `SpiffeAuthorizationManagers`, `SpiffeAuthorization`, `SpiffeIdX509PrincipalExtractor` |
+| `io.spiffe.springboot.security` | `SpiffeHttpConfigurer`, `SpiffeServerHttpSecurity`, `SpiffeAuthorizationManagers`, `SpiffeAuthorization` |
 | `io.spiffe.springboot.jwt` | `SpiffeJwtDecoder`, `SpiffeJwtAudienceResolver`, `SpiffeJwtClientHttpRequestInterceptor`, `SpiffeJwtExchangeFilterFunction` |
 | `io.spiffe.springboot.ssl` | `SpiffeSslBundle`, `SpiffeSslBundleRegistrar` |
 | `io.spiffe.springboot.actuate` | `SpiffeHealthIndicator`, `SpiffeInfoContributor` |

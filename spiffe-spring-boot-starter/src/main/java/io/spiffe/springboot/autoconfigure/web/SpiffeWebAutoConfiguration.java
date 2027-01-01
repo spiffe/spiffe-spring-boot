@@ -46,7 +46,7 @@ import java.util.List;
  * <p>
  * The filters take a caller's SPIFFE ID only from a client certificate chain that the bundle of the ID's own trust
  * domain verifies, whatever CAs the server trusts. With SPIFFE bundles only, {@code server.ssl.client-auth} defaults to
- * {@code need}.
+ * {@code need}; a server that mixes SPIFFE and other bundles cannot ask for client certificates.
  */
 @AutoConfiguration(after = SpiffeWorkloadApiAutoConfiguration.class)
 @ConditionalOnBean(SpiffeIdentitySource.class)
@@ -82,15 +82,15 @@ public class SpiffeWebAutoConfiguration {
         }
     }
 
-    /** Makes {@code need} the default client authentication of a main server on SPIFFE bundles. */
+    /** Makes {@code need} the default client authentication on SPIFFE bundles, and refuses mixed bundles with it. */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication
     @ConditionalOnClass(name = "org.springframework.boot.web.server.AbstractConfigurableWebServerFactory")
     static class ClientCertificates {
 
         @Bean
-        SpiffeClientAuthDefault spiffeClientAuthDefault(ObjectProvider<SslBundles> bundles) {
-            return new SpiffeClientAuthDefault(bundles);
+        SpiffeClientCertificateCheck spiffeClientCertificateCheck(ObjectProvider<SslBundles> bundles) {
+            return new SpiffeClientCertificateCheck("server.ssl", bundles, true);
         }
     }
 

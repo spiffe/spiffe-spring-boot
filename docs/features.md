@@ -107,7 +107,9 @@ spiffe:
 
 ### Client certificates are verified against their own trust domain { #client-certificate-check }
 
-The filter, [`@SpiffePeer`](#spiffe-peer) and [Spring Security](#spring-security) take a caller's SPIFFE ID from its client certificate only if the bundle of the ID's own trust domain verifies the certificate chain, whatever CAs the server's TLS trusts. So a server may also verify client certificates with another CA, such as a company one, on `server.ssl.bundle`, a `server.ssl.server-name-bundles` entry or the management port, or with key material set directly in `server.ssl`: that CA's certificates never identify a SPIFFE caller, even one that claims a SPIFFE ID, and get `401` where a SPIFFE caller is required. Verified chains are cached per leaf certificate until the trust domain's bundle changes, so a removed authority stops counting at the next request.
+The filter, [`@SpiffePeer`](#spiffe-peer) and [Spring Security](#spring-security) take a caller's SPIFFE ID from its client certificate only if the bundle of the ID's own trust domain verifies the certificate chain, whatever CAs the server's TLS trusts. So a server may verify client certificates with another CA, such as a company one, on `server.ssl.bundle` or the management port, or with key material set directly in `server.ssl`, and its trust store may hold the SPIFFE CA too: the other CA's certificates never identify a SPIFFE caller, even one that claims a SPIFFE ID, and get `401` where a SPIFFE caller is required. `spiffe.ssl.allowed-ids` applies only to handshakes on the `spiffe` bundle, so on such a server use `spiffe.mtls.server.allowed-ids`. Verified chains are cached, whole, until the trust domain's bundle changes, so a removed authority stops counting at the next request; the validity of every certificate in the chain is checked on each request.
+
+A server that mixes SPIFFE and other bundles through `server.ssl.server-name-bundles` (or the management port's) cannot ask for client certificates: startup fails with `client-auth` `want` or `need`, as a caller that picked the other bundle's server name would skip `spiffe.ssl.allowed-ids`. Without `client-auth`, such a server keeps Spring Boot's default, `none`, and a warning says so.
 
 A peer filter you create yourself takes the bundles too (`new SpiffePeerAuthorizationFilter(policy, identitySource)`), so it verifies chains the same way.
 
@@ -277,7 +279,7 @@ void report() { ... }
 void sync() { ... }
 ```
 
-Use `SpiffeHttpConfigurer` or `SpiffeServerHttpSecurity` rather than `http.x509(...)` with `SpiffeIdX509PrincipalExtractor` alone: the extractor reads the ID without verifying the chain, so on a server that also trusts another CA, that CA's certificates could claim any SPIFFE ID.
+Use `SpiffeHttpConfigurer` or `SpiffeServerHttpSecurity` rather than `http.x509(...)` with a principal extractor of your own: an extractor reads the ID without verifying the chain, so on a server that also trusts another CA, that CA's certificates could claim any SPIFFE ID.
 
 ## JWT-SVIDs on outbound calls { #jwt-svid-client }
 
