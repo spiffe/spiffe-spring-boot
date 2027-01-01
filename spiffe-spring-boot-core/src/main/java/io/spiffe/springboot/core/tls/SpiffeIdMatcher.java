@@ -114,7 +114,6 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
         if (last.patterns.equals(seen)) {
             return last;
         }
-        // A copy that may hold a null, which List.copyOf would refuse before the patterns are validated.
         List<String> now = (read == null) ? List.of() : new ArrayList<>(read);
         try {
             SpiffeIdMatcher next = of(now);
@@ -161,6 +160,9 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
             throw new IllegalArgumentException(
                     "at least one SPIFFE ID pattern is required; use * to accept any SPIFFE ID");
         }
+        if (patterns.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("a SPIFFE ID pattern is null: " + patterns);
+        }
         return new SpiffeIdMatcher(List.copyOf(patterns));
     }
 
@@ -176,15 +178,6 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
      */
     public static SpiffeIdMatcher of(String... patterns) {
         return of(List.of(patterns));
-    }
-
-    /**
-     * Tells whether this matcher accepts every SPIFFE ID.
-     *
-     * @return {@code true} if the matcher has the {@code *} pattern, and so accepts any non-null ID
-     */
-    public boolean isAny() {
-        return resolve().patterns.contains(ANY_PATTERN);
     }
 
     /**
@@ -228,7 +221,7 @@ public final class SpiffeIdMatcher implements Predicate<SpiffeId>, SpiffeIdVerif
         if (ANY_PATTERN.equals(pattern)) {
             return id -> true;
         }
-        if (pattern == null || !pattern.startsWith(SCHEME)) {
+        if (!pattern.startsWith(SCHEME)) {
             throw new IllegalArgumentException(
                     "SPIFFE ID pattern must be * or start with spiffe:// — got \"" + pattern + "\"");
         }

@@ -4,6 +4,7 @@ import io.spiffe.spiffeid.SpiffeId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -29,13 +30,19 @@ class SpiffeIdMatcherTest {
     }
 
     @Test
+    @DisplayName("a null pattern is refused as invalid configuration")
+    void nullPattern() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> SpiffeIdMatcher.of(Arrays.asList("spiffe://example.org/a", null)))
+                .withMessageContaining("is null");
+    }
+
+    @Test
     @DisplayName("any() is the explicit way to accept any ID")
     void any() {
-        assertThat(SpiffeIdMatcher.any().isAny()).isTrue();
         assertThat(SpiffeIdMatcher.any().matches(id("spiffe://a.org/x"))).isTrue();
         assertThat(SpiffeIdMatcher.any().matches(null)).isFalse();
         assertThat(SpiffeIdMatcher.any()).hasToString("any SPIFFE ID");
-        assertThat(SpiffeIdMatcher.of("spiffe://a.org").isAny()).isFalse();
     }
 
     @Test
@@ -54,7 +61,6 @@ class SpiffeIdMatcherTest {
     @Test
     @DisplayName("* matches any ID, alone or beside other patterns")
     void star() {
-        assertThat(SpiffeIdMatcher.of("*").isAny()).isTrue();
         assertThat(SpiffeIdMatcher.of("spiffe://a.org/x", "*").matches(SpiffeId.parse("spiffe://b.org/y"))).isTrue();
         assertThat(SpiffeIdMatcher.of("*").matches(null)).isFalse();
     }

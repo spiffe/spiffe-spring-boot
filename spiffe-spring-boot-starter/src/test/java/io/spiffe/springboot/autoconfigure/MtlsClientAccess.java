@@ -31,20 +31,24 @@ public final class MtlsClientAccess {
     }
 
     public Result get(String url) throws Exception {
-        return send(url, true);
+        return send(HttpRequest.newBuilder(URI.create(url)).GET().build(), true);
+    }
+
+    public Result postForm(String url, String form) throws Exception {
+        return send(HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form)).build(), true);
     }
 
     public Result getWithoutCertificate(String url) throws Exception {
-        return send(url, false);
+        return send(HttpRequest.newBuilder(URI.create(url)).GET().build(), false);
     }
 
-    private Result send(String url, boolean presentSvid) throws Exception {
+    private Result send(HttpRequest request, boolean presentSvid) throws Exception {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(presentSvid ? new KeyManager[] { new SpiffeKeyManager(this.identity) } : null,
                 new TrustManager[] { new SpiffeTrustManager(this.identity, SpiffeIdMatcher.any()) }, null);
         HttpClient client = HttpClient.newBuilder().sslContext(context).connectTimeout(Duration.ofSeconds(5)).build();
-        HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
         SSLSession session = response.sslSession().orElseThrow();
         return new Result(response.statusCode(), response.body(), (X509Certificate) session.getPeerCertificates()[0],
                 response.version());

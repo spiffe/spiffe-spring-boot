@@ -1,10 +1,13 @@
 package io.spiffe.springboot.security;
 
 import io.spiffe.spiffeid.SpiffeId;
+import io.spiffe.springboot.web.SpiffePeerWebFilter;
+import io.spiffe.springboot.web.SpiffePeers;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.web.server.authentication.ReactivePreAuthenticatedAuthenticationManager;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.Collection;
@@ -26,7 +29,9 @@ import java.util.function.Function;
  *
  * The principal name is the caller's SPIFFE ID and the caller is granted
  * {@value SpiffeHttpConfigurer#DEFAULT_AUTHORITY} unless a mapping is given. No user store is consulted and no
- * {@code ReactiveUserDetailsService} bean is added to the application.
+ * {@code ReactiveUserDetailsService} bean is added to the application. Only a caller that {@link SpiffePeerWebFilter}
+ * has recorded on the exchange is authenticated, so nobody is when that filter does not run, as with
+ * {@code spiffe.enabled=false}; see {@link SpiffeHttpConfigurer}.
  */
 public final class SpiffeServerHttpSecurity {
 
@@ -52,6 +57,14 @@ public final class SpiffeServerHttpSecurity {
             Function<SpiffeId, Collection<? extends GrantedAuthority>> authorities) {
         return x509 -> x509.principalExtractor(new SpiffeIdX509PrincipalExtractor())
                 .authenticationManager(new ReactivePreAuthenticatedAuthenticationManager(
-                        spiffeId -> Mono.fromSupplier(() -> SpiffeWorkloadUsers.user(spiffeId, authorities))));
+                        spiffeId -> recorded(spiffeId).map(id -> SpiffeWorkloadUsers.user(id, authorities))));
+    }
+
+    // Spring Security puts the exchange in the Reactor context; the peer filter recorded the caller on it.
+    private static Mono<String> recorded(String spiffeId) {
+        return Mono.deferContextual(context -> Mono.justOrEmpty(context.<ServerWebExchange>getOrEmpty(
+                ServerWebExchange.class)))
+                .map(exchange -> String.valueOf(exchange.<Object>getAttribute(SpiffePeers.ATTRIBUTE)))
+                .filter(spiffeId::equals);
     }
 }

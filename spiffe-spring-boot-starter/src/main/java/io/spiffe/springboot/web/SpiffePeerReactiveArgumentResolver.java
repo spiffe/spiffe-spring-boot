@@ -31,7 +31,7 @@ public final class SpiffePeerReactiveArgumentResolver implements HandlerMethodAr
         SpiffeId id = exchange.getAttribute(SpiffePeers.ATTRIBUTE);
         if (id == null) {
             return parameter.getParameterAnnotation(SpiffePeer.class).required()
-                    ? Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "no SPIFFE X.509-SVID client certificate"))
+                    ? Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED, SpiffePeers.NO_SVID))
                     : Mono.empty();
         }
         return Mono.just(SpiffePeers.convert(id, parameter.getParameterType()));

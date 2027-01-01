@@ -97,16 +97,17 @@ To make **every** client built by Spring Boot use the bundle, set `spring.http.c
 The starter looks for the Workload API socket in this order:
 
 1. the `spiffe.workload-api.socket` property (`unix:///path` or `tcp://ip:port`);
-2. the `SPIFFE_ENDPOINT_SOCKET` environment variable;
+2. the `SPIFFE_ENDPOINT_SOCKET` environment variable, a `unix:///path` or `tcp://ip:port` URI (a bare path is rejected, as the SPIFFE Workload Endpoint spec requires a scheme);
 3. the first of these well-known paths that exists:
 
 <!-- cols: 3,2 -->
 | Path                                    | Agent                     |
 |-----------------------------------------|---------------------------|
-| `/tmp/spire-agent/public/api.sock`      | SPIRE                     |
 | `/run/spire/sockets/agent.sock`         | SPIRE                     |
 | `/run/spire/agent-sockets/api.sock`     | SPIRE                     |
 | `/spiffe-workload-api/spire-agent.sock` | SPIRE (SPIFFE CSI driver) |
+
+SPIRE's own default, `/tmp/spire-agent/public/api.sock`, is not on the list: until the agent has created that path, any local user can, and pose as the agent. To use a socket there, set its address; when no socket is found and one exists there, the starter logs a warning saying so.
 
 On Kubernetes with the [SPIFFE CSI driver](https://github.com/spiffe/spiffe-csi), mounting the socket is all it takes, because `/spiffe-workload-api/spire-agent.sock` is one of the known paths:
 
@@ -143,7 +144,7 @@ With Actuator on the classpath, the `spiffe` health indicator reports the identi
 curl -s http://localhost:8081/actuator/health/spiffe
 ```
 
-This assumes Actuator is served on a separate plain-HTTP management port (`management.server.port=8081`, `management.server.ssl.enabled=false`). On the main port, health requests go through mTLS like any other request. With `management.server.ssl.bundle=spiffe` the management port uses mTLS too, and `spiffe.ssl.allowed-ids` applies to it.
+This assumes Actuator is served on a separate plain-HTTP management port (`management.server.port=8081`, `management.server.ssl.enabled=false`). On the main port, health requests go through mTLS like any other request. With `management.server.ssl.bundle=spiffe` the management port uses mTLS too, and `spiffe.ssl.allowed-ids` applies to it. The [peer filter](features.md#peer-authorization) runs on that port as well, and exempts the health endpoints.
 
 You can also inject the identity anywhere:
 

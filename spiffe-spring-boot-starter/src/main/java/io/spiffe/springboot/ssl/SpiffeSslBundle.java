@@ -28,8 +28,10 @@ import java.util.Base64;
  * The key manager always serves the identity source's current X.509 SVID, and the trust manager verifies peers
  * against the current X.509 bundles and then checks their SPIFFE ID against the allow-list. The key store and trust
  * store are in-memory PKCS#12 copies of the snapshot given at construction, protected by a random per-instance
- * password; the trust store holds the CA certificates of every trust domain in that snapshot and carries no SPIFFE ID
- * allow-list, so a consumer that reads the stores instead of the managers does not apply the allow-list.
+ * password; the trust store holds the CA certificates of the workload's own trust domain only, as SPIFFE Federation
+ * forbids merging trust domains into one store, and carries no SPIFFE ID allow-list. A consumer that reads the stores
+ * instead of the managers or {@link #createSslContext()} therefore does not apply the allow-list, and cannot reach the
+ * peers of federated trust domains.
  * <p>
  * {@link #createSslContext()} returns a context from java-spiffe's {@link SpiffeSslContextFactory}, which also
  * validates the peer when a TLS session is resumed; contexts built from the managers alone do not.

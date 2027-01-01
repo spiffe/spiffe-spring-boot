@@ -66,11 +66,11 @@ public final class TestTrustDomain {
         try {
             this.trustDomain = trustDomain;
             this.caKeys = keyPair();
-            X500Name name = new X500Name("CN=" + trustDomain.getName() + " test CA");
-            this.caName = name;
+            this.caName = new X500Name("CN=" + trustDomain.getName() + " test CA");
             Instant now = Instant.now();
-            this.ca = sign(new JcaX509v3CertificateBuilder(name, serial(), Date.from(now.minus(Duration.ofDays(1))),
-                    Date.from(now.plus(Duration.ofDays(3650))), name, this.caKeys.getPublic())
+            this.ca = sign(new JcaX509v3CertificateBuilder(this.caName, serial(),
+                    Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(3650))), this.caName,
+                    this.caKeys.getPublic())
                     .addExtension(Extension.basicConstraints, true, new BasicConstraints(true))
                     .addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign | KeyUsage.cRLSign))
                     .addExtension(Extension.subjectAlternativeName, false,
@@ -90,15 +90,6 @@ public final class TestTrustDomain {
      */
     public static TestTrustDomain of(TrustDomain trustDomain) {
         return DOMAINS.computeIfAbsent(trustDomain, TestTrustDomain::new);
-    }
-
-    /**
-     * Returns the trust domain this authority speaks for.
-     *
-     * @return the trust domain
-     */
-    public TrustDomain trustDomain() {
-        return this.trustDomain;
     }
 
     /**

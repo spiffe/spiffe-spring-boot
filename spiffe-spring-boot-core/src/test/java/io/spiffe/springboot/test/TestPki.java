@@ -97,30 +97,36 @@ public final class TestPki {
     /** An SVID valid from an hour ago to an hour from now. */
     public Issued issue(String spiffeId) {
         Instant now = Instant.now();
-        return issue(spiffeId, now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)), true);
+        return issue(spiffeId, now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)));
     }
 
     public Issued issue(String spiffeId, Instant notBefore, Instant notAfter) {
-        return issue(spiffeId, notBefore, notAfter, true);
+        return issue(notBefore, notAfter, new GeneralName(GeneralName.uniformResourceIdentifier, spiffeId));
     }
 
     /** A leaf with a DNS SAN only, which is not an SVID at all. */
     public Issued issueWithoutUriSan() {
         Instant now = Instant.now();
-        return issue(null, now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)), false);
+        return issue(now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)),
+                new GeneralName(GeneralName.dNSName, "not-an-svid.example"));
     }
 
-    private Issued issue(String spiffeId, Instant notBefore, Instant notAfter, boolean uriSan) {
+    /** A leaf with these URI SANs, which is an SVID only for exactly one spiffe:// URI. */
+    public Issued issueWithUriSans(String... uris) {
+        Instant now = Instant.now();
+        return issue(now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)), Arrays.stream(uris)
+                .map(uri -> new GeneralName(GeneralName.uniformResourceIdentifier, uri)).toArray(GeneralName[]::new));
+    }
+
+    private Issued issue(Instant notBefore, Instant notAfter, GeneralName... sans) {
         try {
             KeyPair keys = keyPair();
-            GeneralName san = uriSan ? new GeneralName(GeneralName.uniformResourceIdentifier, spiffeId)
-                    : new GeneralName(GeneralName.dNSName, "not-an-svid.example");
             X509Certificate leaf = sign(new JcaX509v3CertificateBuilder(new X500Name("CN=" + this.trustDomain + " test CA"),
                     serial(), Date.from(notBefore), Date.from(notAfter), new X500Name("O=SPIFFE"), keys.getPublic())
                     .addExtension(Extension.basicConstraints, true, new BasicConstraints(false))
                     .addExtension(Extension.keyUsage, true,
                             new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment | KeyUsage.keyAgreement))
-                    .addExtension(Extension.subjectAlternativeName, false, new GeneralNames(san)));
+                    .addExtension(Extension.subjectAlternativeName, false, new GeneralNames(sans)));
             return new Issued(new X509Certificate[] { leaf }, keys.getPrivate());
         } catch (Exception ex) {
             throw new IllegalStateException(ex);

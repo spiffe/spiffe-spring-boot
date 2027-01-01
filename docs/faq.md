@@ -12,11 +12,11 @@ description: "Answers about SPIFFE Spring Boot: hostname verification, Tomcat al
 
 ### Which Java and Spring Boot versions are supported? { #which-versions }
 
-Java 17 or later, and Spring Boot 4.0, 4.1 or 4.2. The jars target Java 17 and are built against Spring Boot 4.2.1. CI runs every test on Java 17, 21 and 25, on Linux and macOS, on every change, and daily against the first and the latest release of Spring Boot 4.0 and 4.1; the project itself is built with Java 25.
+Java 17 or later, and Spring Boot 4.0.9 or later, 4.1.2 or later, or 4.2. The jars target Java 17 and are built against Spring Boot 4.2.1. CI runs every test on Java 17, 21 and 25, on Linux and macOS, on every change, and daily against the lowest supported and the latest release of Spring Boot 4.0 and 4.1; the project itself is built with Java 25.
 
 Spring Boot 4.0 does not manage gRPC versions, so on 4.0 the gRPC modules that java-spiffe brings can resolve to different versions. Import `io.grpc:grpc-bom` in your `dependencyManagement` to align them. Spring Boot 4.1 and later do this for you.
 
-Prefer Spring Boot 4.0.9, 4.1.2 or later. On earlier 4.0 and 4.1 releases, Spring Boot replaces an embedded Tomcat's TLS configuration on every bundle update, which drops the SPIFFE SSL context. The starter puts it back after each update, but between the two the allow-list is not applied at the handshake.
+On earlier 4.0 and 4.1 releases, Spring Boot replaces an embedded Tomcat's TLS configuration on every bundle update, which drops the SPIFFE SSL context: around a rotation, a caller that is not on `spiffe.ssl.allowed-ids` could get past the handshake. An embedded Tomcat with a SPIFFE bundle therefore fails to start on them, and the failure report names the versions to use.
 
 ### Does it only work on Kubernetes? { #kubernetes-only }
 
@@ -65,6 +65,8 @@ No. Tomcat, Jetty, Reactor Netty and the HTTP clients read the current SVID at e
 
 Spring Boot reads the bundle once, when it builds the client; none of these integrations listens for bundle updates. What matters is what it reads. The bundle's SSL context and its managers read the current SVID at every handshake, so a client built from them follows rotation; its key store is a copy of the SVID it was built from. The starter's tests check both: an SSL context and a key manager taken before a rotation present the new SVID, and the key store keeps the first one.
 
+The bundle's trust store (`getStores()`) holds the authorities of your own trust domain only, since SPIFFE Federation forbids merging trust domains into one store. A client that reads it can reach peers of your trust domain only; peers of federated trust domains need a client that uses the bundle's SSL context or managers, which validate each peer against its own trust domain's bundle. None of the integrations below reads the trust store.
+
 What each integration reads, from Spring Boot 4.2.0's classes. None of these has been run against a real broker or database:
 
 <!-- cols: 2,3,3 -->
@@ -100,8 +102,10 @@ Prefer mTLS whenever the TLS connection reaches your service directly: the ident
 
 ### What does an empty `allowed-ids` mean? { #empty-allow-list }
 
-It depends on the property, and it is never an accidental "any ID": an empty `spiffe.ssl.allowed-ids` or `spiffe.jwt.resource-server.allowed-ids` accepts the workload's own trust domain only, and an empty `spiffe.mtls.server.allowed-ids` turns the HTTP check off unless rules are set. Write `*` to accept any ID from a trusted bundle. The [table in the features page](features.md#id-patterns) puts the three side by side.
+It depends on the property, and it is never an accidental "any ID": an empty `spiffe.ssl.allowed-ids` or `spiffe.jwt.resource-server.allowed-ids` accepts the workload's own trust domain only, and an empty `spiffe.mtls.server.allowed-ids` turns the HTTP check off unless rules are set, in which case `spiffe.mtls.server.unmatched-requests` decides. Write `*` to accept any ID from a trusted bundle; a caller without an SVID is still refused. The [table in the features page](features.md#id-patterns) puts the three side by side.
 
 ### My Kubernetes probes get 401 or 403. { #exclude-health }
 
-The peer authorization filter does not check the Actuator endpoints (`/actuator/**`, or your `management.endpoints.web.base-path`) and the error page (`/error`, or your `server.error.path`) by default (canonical paths only). If your probes hit other paths, add them to `spiffe.mtls.server.exclude-paths`, or serve Actuator on a separate management port.
+The peer authorization filter exempts only the Actuator health endpoints by default: `/actuator/health/**`, following your `management.endpoints.web.base-path` and `management.endpoints.web.path-mapping.health`, plus `/livez` and `/readyz` when `management.endpoint.health.probes.add-additional-paths=true`, below `spring.mvc.servlet.path` if you set one (canonical paths only). If your probes hit other paths, add them to `spiffe.mtls.server.exclude-paths`.
+
+If the probes cannot complete the TLS handshake, serve Actuator on a separate management port without TLS. The filter runs there too, so on a plain HTTP port only the health endpoints answer. To let a caller such as Prometheus read the others, set `management.server.ssl.bundle=spiffe` and `management.server.ssl.client-auth=want`, and give it a [rule](features.md#authorization-rules).

@@ -105,7 +105,9 @@ public final class SpiffeTestIdentitySource extends AbstractSpiffeIdentitySource
     private static Set<String> audiences(String audience, String... extraAudiences) {
         Set<String> audiences = new LinkedHashSet<>();
         audiences.add(Objects.requireNonNull(audience, "audience"));
-        audiences.addAll(List.of(extraAudiences));
+        if (extraAudiences != null) {
+            audiences.addAll(List.of(extraAudiences));
+        }
         return audiences;
     }
 }

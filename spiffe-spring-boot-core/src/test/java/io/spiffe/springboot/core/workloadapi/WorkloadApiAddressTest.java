@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -37,22 +36,41 @@ class WorkloadApiAddressTest {
     @Test
     @DisplayName("explicit beats SPIFFE_ENDPOINT_SOCKET, which beats a well-known path")
     void precedence() {
-        Map<String, String> env = Map.of("SPIFFE_ENDPOINT_SOCKET", "unix:///from/env.sock");
+        String env = "unix:///from/env.sock";
         List<String> known = List.of("/known.sock");
         assertThat(WorkloadApiAddress.resolve("/explicit.sock", env, known, p -> true)).get()
                 .extracting(address -> address.uri().getPath()).isEqualTo("/explicit.sock");
         assertThat(WorkloadApiAddress.resolve(null, env, known, p -> true)).get()
                 .extracting(address -> address.uri().getPath()).isEqualTo("/from/env.sock");
-        assertThat(WorkloadApiAddress.resolve("", Map.of(), known, p -> true)).get()
+        assertThat(WorkloadApiAddress.resolve("", null, known, p -> true)).get()
                 .extracting(address -> address.uri().getPath()).isEqualTo("/known.sock");
+    }
+
+    @Test
+    @DisplayName("SPIFFE_ENDPOINT_SOCKET must carry a unix or tcp scheme, as the Workload Endpoint spec requires")
+    void envNeedsScheme() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> WorkloadApiAddress.resolve(null, "/run/agent.sock", List.of(), p -> true))
+                .withMessageContaining("SPIFFE_ENDPOINT_SOCKET");
+        assertThat(WorkloadApiAddress.resolve(null, " unix:/run/agent.sock ", List.of(), p -> true)).get()
+                .hasToString("unix:/run/agent.sock");
+        assertThat(WorkloadApiAddress.resolve("/run/agent.sock", null, List.of(), p -> true)).get()
+                .hasToString("unix:///run/agent.sock");
     }
 
     @Test
     @DisplayName("probes well-known SPIRE sockets in order and finds nothing when none exist")
     void probesKnownSockets() {
-        assertThat(WorkloadApiAddress.resolve(null, Map.of(), WorkloadApiAddress.KNOWN_SOCKETS,
+        assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS,
                 p -> p.equals(Path.of("/spiffe-workload-api/spire-agent.sock")))).get()
                 .extracting(address -> address.uri().getPath()).isEqualTo("/spiffe-workload-api/spire-agent.sock");
-        assertThat(WorkloadApiAddress.resolve(null, Map.of(), WorkloadApiAddress.KNOWN_SOCKETS, p -> false)).isEmpty();
+        assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS, p -> false)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("never probes /tmp, where any local user could put a socket and pose as the agent")
+    void ignoresSharedDirectories() {
+        assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS,
+                p -> p.startsWith("/tmp") || p.startsWith("/var/tmp"))).isEmpty();
     }
 }

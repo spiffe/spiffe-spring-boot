@@ -3,6 +3,7 @@ package io.spiffe.springboot.web.internal;
 import io.spiffe.spiffeid.SpiffeId;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy.Decision;
 import io.spiffe.springboot.web.SpiffeAuthorizationPolicy.Request;
+import io.spiffe.springboot.web.SpiffeUnmatchedRequests;
 import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy.Rule;
 import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy.Settings;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +33,7 @@ class SpiffeRuleAuthorizationPolicyTest {
     private final SpiffeRuleAuthorizationPolicy policy = new SpiffeRuleAuthorizationPolicy(new Settings(List.of(
             new Rule(List.of("/admin/**", "/internal/{name}"), List.of(), List.of("spiffe://example.org/ns/ops/*")),
             new Rule(List.of("/orders/**"), List.of("post", "DELETE"), List.of(BATCH))),
-            List.of("spiffe://example.org/ns/shop/*")));
+            List.of("spiffe://example.org/ns/shop/*"), null));
 
     private Decision ask(String peer, String method, String path) {
         return this.policy.authorize(new Request((peer != null) ? SpiffeId.parse(peer) : null, method, path));
@@ -61,7 +62,8 @@ class SpiffeRuleAuthorizationPolicyTest {
     @DisplayName("a rule on GET covers HEAD, which Spring MVC and WebFlux dispatch to the GET handler")
     void headIsUnderTheGetRule() {
         SpiffeRuleAuthorizationPolicy readers = new SpiffeRuleAuthorizationPolicy(new Settings(List.of(
-                new Rule(List.of("/reports/**"), List.of("GET"), List.of(OPS))), List.of()));
+                new Rule(List.of("/reports/**"), List.of("GET"), List.of(OPS))), List.of(),
+                SpiffeUnmatchedRequests.ALLOW));
 
         assertThat(readers.authorize(new Request(null, "HEAD", "/reports/1")).allowed()).isFalse();
         assertThat(readers.authorize(new Request(SpiffeId.parse(APP), "HEAD", "/reports/1")).allowed()).isFalse();
@@ -107,22 +109,64 @@ class SpiffeRuleAuthorizationPolicyTest {
     @DisplayName("without rules the policy is the single allow-list it was before, and without a list it allows all")
     void withoutRules() {
         SpiffeRuleAuthorizationPolicy listOnly = new SpiffeRuleAuthorizationPolicy(
-                new Settings(List.of(), List.of(APP)));
+                new Settings(List.of(), List.of(APP), null));
         assertThat(listOnly.authorize(new Request(SpiffeId.parse(APP), "GET", "/x/../y")).allowed()).isTrue();
         assertThat(listOnly.authorize(new Request(SpiffeId.parse(OPS), "GET", "/x")).allowed()).isFalse();
-        assertThat(listOnly.isEnforcing()).isTrue();
 
-        SpiffeRuleAuthorizationPolicy open = new SpiffeRuleAuthorizationPolicy(new Settings(List.of(), List.of()));
+        SpiffeRuleAuthorizationPolicy open = new SpiffeRuleAuthorizationPolicy(
+                new Settings(List.of(), List.of(), null));
         assertThat(open.authorize(new Request(null, "GET", "/x")).allowed()).isTrue();
-        assertThat(open.isEnforcing()).isFalse();
+    }
+
+    @Test
+    @DisplayName("* allows any SPIFFE ID, but not a caller without one, in the general list and in a rule")
+    void anyIsAuthenticated() {
+        SpiffeRuleAuthorizationPolicy any = new SpiffeRuleAuthorizationPolicy(new Settings(
+                List.of(new Rule(List.of("/admin/**"), List.of(), List.of("*"))), List.of("*"), null));
+        for (String path : List.of("/admin/users", "/catalog")) {
+            assertThat(any.authorize(new Request(SpiffeId.parse("spiffe://partner.org/x"), "GET", path)).allowed())
+                    .isTrue();
+            assertThat(any.authorize(new Request(null, "GET", path)).allowed()).as("no SVID on " + path).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("without a general list, the configured choice decides on a request that no rule matches")
+    void unmatchedRequests() {
+        List<Rule> rules = List.of(new Rule(List.of("/admin/**"), List.of(), List.of(OPS)));
+        SpiffeRuleAuthorizationPolicy deny = new SpiffeRuleAuthorizationPolicy(
+                new Settings(rules, List.of(), SpiffeUnmatchedRequests.DENY));
+        assertThat(deny.authorize(new Request(SpiffeId.parse(OPS), "GET", "/admin/users")).allowed()).isTrue();
+        assertThat(deny.authorize(new Request(SpiffeId.parse(OPS), "GET", "/catalog")).allowed()).isFalse();
+        assertThat(deny.authorize(new Request(null, "GET", "/catalog")).allowed()).isFalse();
+
+        SpiffeRuleAuthorizationPolicy allow = new SpiffeRuleAuthorizationPolicy(
+                new Settings(rules, List.of(), SpiffeUnmatchedRequests.ALLOW));
+        assertThat(allow.authorize(new Request(null, "GET", "/catalog")).allowed()).isTrue();
+        assertThat(allow.authorize(new Request(null, "GET", "/admin/users")).allowed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("the choice for unmatched requests is required where it is needed, and refused where it does nothing")
+    void unmatchedRequestsMustBeUnambiguous() {
+        List<Rule> rules = List.of(new Rule(List.of("/admin/**"), List.of(), List.of(OPS)));
+        for (Settings settings : List.of(new Settings(rules, List.of(), null),
+                new Settings(rules, List.of(APP), SpiffeUnmatchedRequests.ALLOW),
+                new Settings(List.of(), List.of(), SpiffeUnmatchedRequests.DENY))) {
+            assertThatThrownBy(() -> new SpiffeRuleAuthorizationPolicy(settings)).as(settings.toString())
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("spiffe.mtls.server.unmatched-requests");
+        }
     }
 
     @Test
     @DisplayName("a rule without a path, without an allowed ID, or with a bad pattern is refused at creation")
     void invalidRules() {
-        Settings noPath = new Settings(List.of(new Rule(List.of(), List.of(), List.of(OPS))), List.of());
-        Settings noAllowedId = new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of())), List.of());
-        Settings badPattern = new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of("ops"))), List.of());
+        Settings noPath = new Settings(List.of(new Rule(List.of(), List.of(), List.of(OPS))), List.of(), null);
+        Settings noAllowedId = new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of())), List.of(),
+                null);
+        Settings badPattern = new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of("ops"))),
+                List.of(), null);
         assertThatThrownBy(() -> new SpiffeRuleAuthorizationPolicy(noPath))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at least one path");
         assertThatThrownBy(() -> new SpiffeRuleAuthorizationPolicy(noAllowedId))
@@ -135,37 +179,46 @@ class SpiffeRuleAuthorizationPolicyTest {
     @DisplayName("the policy follows its settings, and keeps the last valid ones when new ones are not valid")
     void refresh() {
         Rule adminForOps = new Rule(List.of("/admin/**"), List.of(), List.of(OPS));
-        AtomicReference<Settings> settings = new AtomicReference<>(new Settings(List.of(adminForOps), List.of()));
+        AtomicReference<Settings> settings = new AtomicReference<>(
+                new Settings(List.of(adminForOps), List.of(), SpiffeUnmatchedRequests.DENY));
         SpiffeRuleAuthorizationPolicy following = new SpiffeRuleAuthorizationPolicy(settings::get);
         Request appOnAdmin = new Request(SpiffeId.parse(APP), "GET", "/admin/users");
         assertThat(following.authorize(appOnAdmin).allowed()).isFalse();
 
-        settings.set(new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of(OPS, APP))), List.of()));
+        settings.set(new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of(OPS, APP))), List.of(),
+                SpiffeUnmatchedRequests.DENY));
         assertThat(following.authorize(appOnAdmin).allowed()).isTrue();
 
-        settings.set(new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of())), List.of()));
+        settings.set(new Settings(List.of(new Rule(List.of("/admin/**"), List.of(), List.of())), List.of(),
+                SpiffeUnmatchedRequests.DENY));
         assertThat(following.authorize(appOnAdmin).allowed()).as("the invalid rule is ignored").isTrue();
 
-        settings.set(new Settings(List.of(adminForOps), List.of()));
+        settings.set(new Settings(List.of(adminForOps), List.of(), SpiffeUnmatchedRequests.DENY));
         assertThat(following.authorize(appOnAdmin).allowed()).isFalse();
     }
 
     @Test
-    @DisplayName("a refresh that would accept any SPIFFE ID where the previous settings did not is ignored")
+    @DisplayName("a refresh that would leave requests unchecked that the previous settings checked is ignored")
     void refreshThatOpensIsIgnored() {
         Rule adminForOps = new Rule(List.of("/admin/**"), List.of(), List.of(OPS));
-        AtomicReference<Settings> settings = new AtomicReference<>(new Settings(List.of(adminForOps), List.of(OPS)));
+        AtomicReference<Settings> settings = new AtomicReference<>(
+                new Settings(List.of(adminForOps), List.of(OPS), null));
         SpiffeRuleAuthorizationPolicy following = new SpiffeRuleAuthorizationPolicy(settings::get);
         Request appElsewhere = new Request(SpiffeId.parse(APP), "GET", "/orders");
         Request appOnAdmin = new Request(SpiffeId.parse(APP), "GET", "/admin/users");
 
-        settings.set(new Settings(List.of(adminForOps), List.of()));
+        settings.set(new Settings(List.of(adminForOps), List.of(), SpiffeUnmatchedRequests.ALLOW));
         assertThat(following.authorize(appElsewhere).allowed()).as("the general list stays").isFalse();
 
-        settings.set(new Settings(List.of(), List.of()));
+        settings.set(new Settings(List.of(adminForOps), List.of(), SpiffeUnmatchedRequests.DENY));
+        assertThat(following.authorize(appElsewhere).allowed()).isFalse();
+        settings.set(new Settings(List.of(adminForOps), List.of(), SpiffeUnmatchedRequests.ALLOW));
+        assertThat(following.authorize(appElsewhere).allowed()).as("deny stays").isFalse();
+
+        settings.set(new Settings(List.of(), List.of(), null));
         assertThat(following.authorize(appOnAdmin).allowed()).as("the rules stay").isFalse();
 
-        settings.set(new Settings(List.of(), List.of(OPS, APP)));
+        settings.set(new Settings(List.of(), List.of(OPS, APP), null));
         assertThat(following.authorize(appElsewhere).allowed()).as("a list that is not empty applies").isTrue();
     }
 }

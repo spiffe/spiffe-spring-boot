@@ -53,7 +53,7 @@ class SpiffeJwtValidatorTest {
         assertThatThrownBy(() -> open.validate(new JwtMinter("example.org").mint(ALICE, List.of("api"), Duration.ofMinutes(5))))
                 .isInstanceOf(JwtSvidException.class);
         assertThatThrownBy(() -> validator.validate(this.minter.mint(ALICE, List.of("api"), Duration.ofMinutes(5))))
-                .isInstanceOf(JwtSvidException.class).hasMessageContaining("not allowed");
+                .isInstanceOf(JwtSvidException.class).hasMessage("SPIFFE ID " + ALICE + " is not allowed");
         assertThatThrownBy(() -> open.validate("not-a-jwt")).isInstanceOf(JwtSvidException.class);
     }
 
