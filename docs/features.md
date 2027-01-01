@@ -164,7 +164,7 @@ Paths are relative to the context path and use the syntax of Spring MVC and WebF
 
 ### Your own policy { #authorization-policy }
 
-The filter takes its decisions from a `SpiffeAuthorizationPolicy`. Define a bean of that type and it replaces the lists and rules above, for example to ask a policy engine:
+The filter takes its decisions from a `SpiffeAuthorizationPolicy`. Define a bean of that type and it replaces `spiffe.mtls.server.allowed-ids`, `rules` and `unmatched-requests`, which the starter then neither applies nor validates. For example, to ask a policy engine:
 
 ```java
 @Bean
@@ -183,7 +183,7 @@ SpiffeAuthorizationPolicy policy(Entitlements entitlements) {
 
 If a new list is invalid, the last valid one stays in force and a warning is logged. A mistake in a refresh neither opens the application nor closes it.
 
-A refresh is ignored the same way if it would empty the list of an SSL bundle, stop checking the requests that no rule matches, or leave no rule and no list: only a restart can do that. With `unmatched-requests: allow`, a refresh that removes one rule of several does open its paths. A list is bound from one property source, so a refresh must carry a whole rule, not one of its fields.
+A refresh is ignored the same way if it would empty the list of an SSL bundle, stop checking the requests that no rule matches, or leave no rule and no list: only a restart can do that. With `unmatched-requests: allow`, any refresh that keeps at least one rule is applied, so a refresh that removes or narrows rules opens those paths. A list is bound from one property source, so a refresh must carry a whole rule, not one of its fields.
 
 Bundles are registered at startup: adding or removing an entry of `spiffe.ssl.bundles` needs a restart.
 
@@ -334,6 +334,8 @@ String payments(@AuthenticationPrincipal Jwt jwt) {
     return "called by " + jwt.getSubject();
 }
 ```
+
+The [peer authorization filter](#peer-authorization) runs before Spring Security. So when the server also asks for client certificates (`server.ssl.client-auth=want`) and sets `spiffe.mtls.server.allowed-ids`, even to `*`, a caller that sends only a JWT-SVID gets a `401` from that filter before its token is validated, unless the path is in `spiffe.mtls.server.exclude-paths`.
 
 Servlet applications get a `SpiffeJwtDecoder`; reactive ones a `ReactiveJwtDecoder` that runs the same validation on the event loop, where it never blocks: it only reads the JWT bundles the starter already holds.
 
