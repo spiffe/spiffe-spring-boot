@@ -29,11 +29,11 @@ final class SpiffeChainVerifier {
 
     private final BundleSource<X509Bundle> bundles;
 
-    // Keyed by leaf; an entry counts only while the trust domain's bundle is the one it was verified against.
-    private final Map<X509Certificate, Verified> cache = Collections.synchronizedMap(
+    // Keyed by the whole chain; an entry counts only while its trust domain's bundle is the one it was verified with.
+    private final Map<List<X509Certificate>, Verified> cache = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<X509Certificate, Verified> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<List<X509Certificate>, Verified> eldest) {
                     return size() > CACHE_SIZE;
                 }
             });
@@ -60,12 +60,12 @@ final class SpiffeChainVerifier {
             log.debug("No bundle for the trust domain of client certificate " + id.get());
             return Optional.empty();
         }
-        Verified verified = this.cache.get(leaf);
+        Verified verified = this.cache.get(certificates);
         if (verified == null || verified.bundle != bundle) {
             verified = new Verified(bundle, verify(certificates, bundle, id.get()));
-            this.cache.put(leaf, verified);
+            this.cache.put(certificates, verified);
         }
-        return (verified.valid && isCurrent(leaf)) ? id : Optional.empty();
+        return (verified.valid && isCurrent(certificates)) ? id : Optional.empty();
     }
 
     private static boolean verify(List<X509Certificate> certificates, X509Bundle bundle, SpiffeId id) {
@@ -78,9 +78,12 @@ final class SpiffeChainVerifier {
         }
     }
 
-    private static boolean isCurrent(X509Certificate leaf) {
+    // The cached verification says nothing about time: every certificate of the chain must still be valid now.
+    private static boolean isCurrent(List<X509Certificate> certificates) {
         try {
-            leaf.checkValidity();
+            for (X509Certificate certificate : certificates) {
+                certificate.checkValidity();
+            }
             return true;
         } catch (CertificateException ex) {
             return false;
@@ -98,7 +101,7 @@ final class SpiffeChainVerifier {
             }
             certificates.add(x509);
         }
-        return certificates;
+        return List.copyOf(certificates);
     }
 
     private record Verified(X509Bundle bundle, boolean valid) {

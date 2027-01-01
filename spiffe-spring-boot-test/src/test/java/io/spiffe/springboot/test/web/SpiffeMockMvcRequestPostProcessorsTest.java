@@ -16,13 +16,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(classes = TestApplication.class, properties = {
-        "server.ssl.bundle=spiffe", "spiffe.mtls.server.allowed-ids=" + TestApplication.BILLING })
+        "server.ssl.bundle=spiffe",
+        "spiffe.mtls.server.allowed-ids=" + TestApplication.BILLING + ","
+                + SpiffeMockMvcRequestPostProcessorsTest.PARTNER })
 @AutoConfigureMockMvc
 @AutoConfigureSpiffe(id = TestApplication.SERVER)
 class SpiffeMockMvcRequestPostProcessorsTest {
 
+    static final String PARTNER = "spiffe://partner.example/ns/billing/sa/api";
+
     @Autowired
     MockMvc mvc;
+
+    @Test
+    void anAllowedCallerOfAnotherTrustDomainPassesAsIfFederated() throws Exception {
+        this.mvc.perform(get("/who").with(spiffePeer(PARTNER)))
+                .andExpect(status().isOk())
+                .andExpect(content().string(PARTNER));
+    }
 
     @Test
     void anAllowedCallerPassesAndIsSeenByAtSpiffePeer() throws Exception {

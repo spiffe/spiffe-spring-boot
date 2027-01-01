@@ -87,6 +87,29 @@ class SpiffePeerAuthorizationFilterTest {
     }
 
     @Test
+    @DisplayName("a chain sent without its intermediate first is not held against the full chain afterwards")
+    void incompleteChainFirst() throws Exception {
+        X509Certificate[] chain = this.pki.issueViaIntermediate("spiffe://example.org/a",
+                Instant.now().plusSeconds(3600)).chain();
+        SpiffePeerAuthorizationFilter filter = filter(SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any()),
+                SpiffeAuthorizationMode.ENFORCE);
+        assertThat(run(filter, "/x", new X509Certificate[] { chain[0] }).getStatus()).isEqualTo(401);
+        assertThat(run(filter, "/x", chain).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("a verified chain stops counting once any of its certificates expires, cached or not")
+    void intermediateExpires() throws Exception {
+        Instant expiry = Instant.now().plusSeconds(2).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        X509Certificate[] chain = this.pki.issueViaIntermediate("spiffe://example.org/a", expiry).chain();
+        SpiffePeerAuthorizationFilter filter = filter(SpiffeAuthorizationPolicy.allowing(SpiffeIdMatcher.any()),
+                SpiffeAuthorizationMode.ENFORCE);
+        assertThat(run(filter, "/x", chain).getStatus()).isEqualTo(200);
+        Thread.sleep(Math.max(0, expiry.toEpochMilli() - System.currentTimeMillis()) + 1100);
+        assertThat(run(filter, "/x", chain).getStatus()).isEqualTo(401);
+    }
+
+    @Test
     @DisplayName("an allow-list of any SPIFFE ID: records the peer, and refuses a caller without a certificate")
     void any() throws Exception {
         assertThat(run(SpiffeIdMatcher.any(), "/x", this.pki.issue("spiffe://example.org/a").chain()).getStatus())

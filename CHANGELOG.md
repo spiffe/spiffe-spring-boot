@@ -15,8 +15,9 @@ First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workl
   `server.ssl.client-auth` defaults to `need`.
 - **Client certificate chains verified per trust domain**: the peer filters take a caller's SPIFFE ID only from a
   chain that the bundle of its own trust domain verifies, whatever CAs the server trusts; their constructors take the
-  bundles. Spring Security's SPIFFE X.509 authentication trusts only callers the peer filter recorded, and the
-  `SpiffeIdX509PrincipalExtractor` bean is gone. An X.509-SVID must carry exactly one URI SAN, and the `spiffe` bundle's trust
+  bundles. A server that mixes SPIFFE and other bundles cannot ask for client certificates. Spring Security's SPIFFE
+  X.509 authentication trusts only callers the peer filter recorded, and the `SpiffeIdX509PrincipalExtractor` bean is
+  gone. `spiffePeer(...)` in tests also works for callers of other test trust domains, as if federated. An X.509-SVID must carry exactly one URI SAN, and the `spiffe` bundle's trust
   store holds the workload's own trust domain only (SPIFFE Federation).
 - **Authorization by SPIFFE ID**: allow-lists, rules per path that deny unmatched requests unless you allow them, an audit
   mode, `@SpiffePeer`, and Spring Security integration for servlet and WebFlux applications.

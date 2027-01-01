@@ -13,6 +13,7 @@ import io.spiffe.springboot.web.SpiffePeerWebFilter;
 import io.spiffe.springboot.test.TestPki;
 import io.spiffe.svid.x509svid.X509Svid;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -20,6 +21,8 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -53,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * A client certificate identifies a SPIFFE caller only if the bundle of its own trust domain verifies its chain, so a
  * server may also trust another CA, whose certificates could otherwise claim any SPIFFE ID.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class ClientCertificateCheckIntegrationTest {
 
     private static final String BOB = AbstractMtlsServerTest.BOB;
@@ -132,13 +136,33 @@ class ClientCertificateCheckIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "tomcat", "netty" })
-    @DisplayName("a server that mixes SPIFFE and other bundles starts and identifies SPIFFE callers")
-    void otherServerNameBundle(String server) throws Exception {
-        try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=spiffe",
-                "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
-                "--server.ssl.server-name-bundles[0].bundle=company", "--server.ssl.client-auth=need"))) {
-            assertThat(get(context, client(HOME.issue(BOB), HOME), "/hello")).isEqualTo("200 " + BOB);
+    @DisplayName("a server that mixes SPIFFE and other bundles and asks for client certificates stops startup")
+    void otherServerNameBundle(String server) {
+        for (String main : List.of("spiffe", "company")) {
+            String other = main.equals("spiffe") ? "company" : "spiffe";
+            assertThatThrownBy(() -> run(server, with(COMPANY_BUNDLE, "--server.ssl.bundle=" + main,
+                    "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
+                    "--server.ssl.server-name-bundles[0].bundle=" + other, "--server.ssl.client-auth=want")).close())
+                    .as(main).rootCause().hasMessageContaining("server.ssl.client-auth=want asks for client"
+                            + " certificates on a server that mixes SPIFFE bundles");
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "tomcat", "netty" })
+    @DisplayName("without client-auth, a server that mixes SPIFFE and other bundles keeps none, with a warning")
+    void otherServerNameBundleWithoutClientAuth(String server, CapturedOutput output) throws Exception {
+        for (String main : List.of("spiffe", "company")) {
+            String other = main.equals("spiffe") ? "company" : "spiffe";
+            try (ConfigurableApplicationContext context = run(server, with(COMPANY_BUNDLE,
+                    "--server.ssl.bundle=" + main, "--server.ssl.server-name-bundles[0].server-name=legacy.example.org",
+                    "--server.ssl.server-name-bundles[0].bundle=" + other))) {
+                assertThat(get(context, client(null, main.equals("spiffe") ? HOME : COMPANY), "/actuator-like/ping"))
+                        .isEqualTo("200 pong");
+            }
+        }
+        assertThat(output.toString().split("server.ssl.client-auth is not set on a server that mixes SPIFFE bundles",
+                -1)).hasSize(3);
     }
 
     @ParameterizedTest(name = "{0}")

@@ -63,7 +63,7 @@ No. Tomcat, Jetty, Reactor Netty and the HTTP clients read the current SVID at e
 
 ### My server verifies client certificates with a company CA. Can it also accept SPIFFE workloads? { #company-mtls }
 
-Yes. A client certificate identifies a SPIFFE caller only if the bundle of its trust domain verifies the chain, so the company CA's certificates never count as SPIFFE callers, even one that claims a SPIFFE ID. Put both CAs in the server's trust store, or use `server.ssl.server-name-bundles` ([details](features.md#client-certificate-check)), and set `server.ssl.client-auth` yourself: it defaults to `need` only on SPIFFE bundles.
+Yes. A client certificate identifies a SPIFFE caller only if the bundle of its trust domain verifies the chain, so the company CA's certificates never count as SPIFFE callers, even one that claims a SPIFFE ID. Put both CAs in the trust store of the server's bundle and set `server.ssl.client-auth` yourself, as it defaults to `need` only on SPIFFE bundles. `spiffe.ssl.allowed-ids` does not apply there: authorize callers with `spiffe.mtls.server.allowed-ids` or rules. A `spiffe` bundle next to a company one in `server.ssl.server-name-bundles` cannot ask for client certificates ([details](features.md#client-certificate-check)).
 
 ### Can Kafka, RabbitMQ, Redis or MongoDB clients use the `spiffe` bundle? { #other-clients }
 
