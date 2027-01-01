@@ -20,4 +20,7 @@ to 4.2 and Java 17 or later, built on java-spiffe 0.10.1.
 - **Test support for applications** (`spiffe-spring-boot-test`): `@AutoConfigureSpiffe` gives a test application an
   in-memory identity, so the `spiffe` SSL bundle and the peer filter work without an agent, and `spiffePeer(...)`
   makes MockMvc requests and `WebTestClient` exchanges come from a given SPIFFE ID.
+- **Changed since the snapshots:** `SpiffeAuthorizationPolicy.Request.path()` no longer includes Spring MVC's
+  servlet path, so a policy of your own that matches `/api/...` under `spring.mvc.servlet.path=/api` must drop the
+  prefix; `spiffe.mtls.server.exclude-paths` keeps it.
 - **Tests** that need no infrastructure, and integration tests against a real SPIRE server and agent.

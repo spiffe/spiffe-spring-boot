@@ -160,7 +160,9 @@ spiffe:
 - `exclude-paths` comes first: an excluded path is never checked.
 - The filter runs at order `-200`, ahead of Spring Security and after Spring has applied `_method`: a `POST` turned into a `DELETE` is under the rule for `DELETE`. A filter of your own that changes the path or the method must run before it.
 
-Write paths as in your controllers' mappings: in the same syntax, and without the context path, `spring.mvc.servlet.path` or `spring.webflux.base-path`. With `spring.mvc.servlet.path=/api`, a rule for `/admin/**` covers `/api/admin/users`, and so does one for `/api/admin/**`. Set that property even if you register the `DispatcherServlet` on that path yourself. Another servlet's paths keep their prefix, such as `/h2-console/**`.
+Write paths as in your controllers' mappings: in the same syntax, and without the context path, `spring.mvc.servlet.path` or `spring.webflux.base-path`. With `spring.mvc.servlet.path=/api`, a rule for `/admin/**` covers `/api/admin/users`, and so does one for `/api/admin/**`. The servlet path is the one Spring Boot knows the `DispatcherServlet` by: `spring.mvc.servlet.path`, or a `DispatcherServletRegistrationBean` of your own. Another servlet's paths keep their prefix, such as `/h2-console/**`. A request that writes the servlet path in another way, such as `/%61pi/admin/users` or `/api;v=1/admin/users`, gets a `400 Bad Request`.
+
+`exclude-paths` are written with the servlet path, as in the URL without the context path: with `spring.mvc.servlet.path=/api`, `/api/public/**` excludes `/api/public/x`, and `/public/**` excludes nothing that Spring MVC serves. The default follows the servlet path (`/api/actuator/**`, `/api/error`).
 
 Paths are matched the way Spring MVC and WebFlux match a request to a handler: each segment is decoded and its `;parameters` dropped, so `/%61dmin/x` and `/admin;v=1/x` are under the `/admin/**` rule. A path that could still be read in two ways is refused for every caller while rules are in place: one with a `.` or `..` segment, `//`, a backslash, or an encoded `/`, `\`, `.` or `%`.
 
@@ -177,7 +179,7 @@ SpiffeAuthorizationPolicy policy(Entitlements entitlements) {
 }
 ```
 
-`request.peer()` is `null` when the caller presented no SVID. A refusal becomes a 401 for such a caller and a 403 for the others. `exclude-paths` still applies before the policy is asked. The policy runs on the request thread, so one that calls a remote service should cache its answers. `request.path()` is the path as the caller sent it, not decoded: a policy that matches on it needs the same care as the rules above.
+`request.peer()` is `null` when the caller presented no SVID. A refusal becomes a 401 for such a caller and a 403 for the others. `exclude-paths` still applies before the policy is asked. The policy runs on the request thread, so one that calls a remote service should cache its answers. `request.path()` is the path as the caller sent it, without the context path and the servlet path, not decoded: a policy that matches on it needs the same care as the rules above.
 
 ### Changing the lists while the application runs { #refreshing-lists }
 

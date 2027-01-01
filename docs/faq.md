@@ -104,4 +104,4 @@ It depends on the property, and it is never an accidental "any ID": an empty `sp
 
 ### My Kubernetes probes get 401 or 403. { #exclude-health }
 
-The peer authorization filter does not check the Actuator endpoints (`/actuator/**`, or your `management.endpoints.web.base-path`) and the error page (`/error`, or your `server.error.path`) by default (canonical paths only). If your probes hit other paths, add them to `spiffe.mtls.server.exclude-paths`, or serve Actuator on a separate management port.
+The peer authorization filter does not check the Actuator endpoints (`/actuator/**`, or your `management.endpoints.web.base-path`) and the error page (`/error`, or your `server.error.path`) by default, below `spring.mvc.servlet.path` if you set one (canonical paths only). If your probes hit other paths, add them to `spiffe.mtls.server.exclude-paths`, or serve Actuator on a separate management port.

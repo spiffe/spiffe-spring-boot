@@ -44,6 +44,9 @@ that all gRPC modules share one version. Prefer Spring Boot 4.0.9, 4.1.2 or late
 - **Integrations beyond HTTP** (Kafka, RabbitMQ, MongoDB, Cassandra, Elasticsearch, Redis, Couchbase) read the bundle
   when they build their client; they are covered by unit tests only, never against a real broker or database
   ([details](https://spiffe.github.io/spiffe-spring-boot/faq.html)).
+- **Form bodies before authorization:** Spring's `FormContentFilter` (on by default, for `PUT`, `PATCH` and `DELETE`)
+  and, when enabled, `HiddenHttpMethodFilter` read form bodies before the peer filter, so a refused caller's form body
+  is parsed before the 401 or 403; the server's request size limits apply.
 - **GraalVM native images** are not tested, and the starter ships no native-image hints; Spring AOT is tested.
 - **Federation:** an empty allow-list accepts SVIDs from the workload's own trust domain only; peers from federated
   trust domains need an explicit entry or `*`.
@@ -161,7 +164,7 @@ handshake, so nothing needs a restart. The integration tests rotate both servers
 | `spiffe.mtls.server.allowed-ids` | — (off) | Caller allow-list enforced by the web filter |
 | `spiffe.mtls.server.mode` | `enforce` | `audit` lets through what the allow-list would refuse and logs it, once a minute per caller, to try an allow-list before enforcing it |
 | `spiffe.mtls.server.rules[n].paths`, `.methods`, `.allowed-ids` | — | Caller allow-list per path and method, tried in order before `allowed-ids` |
-| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/**,<error path>` | Paths the filter never blocks. The default follows `management.endpoints.web.base-path` (`/actuator`) and `server.error.path` (`/error`) |
+| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/**,<error path>` | Paths the filter never blocks, with `spring.mvc.servlet.path` if set. The default follows `management.endpoints.web.base-path` (`/actuator`) and `server.error.path` (`/error`) |
 | `spiffe.jwt.client.default-audience` | — | Audience used when nothing more specific applies; startup fails if it is set with `auto-apply` |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host (or `host:port`) |
 | `spiffe.jwt.client.auto-apply` | `false` | Add JWT-SVIDs to every Boot-built RestClient, RestTemplate and WebClient, for the hosts in `spiffe.jwt.client.audiences` |

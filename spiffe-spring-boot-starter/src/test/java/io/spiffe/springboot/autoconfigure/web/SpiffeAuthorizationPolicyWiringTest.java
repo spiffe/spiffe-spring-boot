@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.mock.web.MockFilterChain;
@@ -70,7 +71,8 @@ class SpiffeAuthorizationPolicyWiringTest {
         String[] settings = { "spring.mvc.servlet.path=/api/", "spiffe.mtls.server.allowed-ids=*",
                 "spiffe.mtls.server.rules[0].paths=/api/admin/**",
                 "spiffe.mtls.server.rules[0].allowed-ids=spiffe://example.org/ns/ops/*" };
-        this.servlet.withPropertyValues(settings).run(context -> {
+        AutoConfigurations mvc = AutoConfigurations.of(DispatcherServletAutoConfiguration.class);
+        this.servlet.withConfiguration(mvc).withPropertyValues(settings).run(context -> {
             assertThat(allowsStranger(context)).isFalse();
             SpiffeProperties.Mtls.Server.Rule rule = context.getBean(SpiffeProperties.class).getMtls().getServer()
                     .getRules().get(0);
@@ -79,7 +81,8 @@ class SpiffeAuthorizationPolicyWiringTest {
             rule.setPaths(List.of("/api/admin/**"));
             assertThat(allowsStranger(context)).as("a rule changed while running").isFalse();
         });
-        this.reactive.withPropertyValues(settings).run(context -> assertThat(allowsStranger(context)).isTrue());
+        this.reactive.withConfiguration(mvc).withPropertyValues(settings)
+                .run(context -> assertThat(allowsStranger(context)).isTrue());
     }
 
     @Test
