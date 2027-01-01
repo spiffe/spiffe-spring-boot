@@ -17,6 +17,7 @@ Durations accept Spring Boot's usual formats, such as `30s`, `5m` or `1h`. Every
 | `spiffe.enabled` | `true` | Master switch for every SPIFFE auto-configuration. |
 | `spiffe.health.min-remaining` | — | Report DOWN when the X.509 SVID has less than this left; unset by default, so min-remaining-ratio applies. |
 | `spiffe.health.min-remaining-ratio` | `0.2` | Report DOWN when the X.509 SVID has less than this fraction of its lifetime left, which means rotation has stalled. |
+| `spiffe.jwt.client.allow-plain-http` | `false` | Send JWT-SVIDs over plain HTTP too, where anyone on the path can read and reuse them. |
 | `spiffe.jwt.client.audiences.<host>` | — | Audience per target host, e.g. orders.internal: spiffe://example.org/orders. |
 | `spiffe.jwt.client.auto-apply` | `false` | Add the bearer token to every RestClient, RestTemplate and WebClient built by Spring Boot, for the hosts in audiences. |
 | `spiffe.jwt.client.cache-size` | `256` | How many audience sets keep a cached JWT-SVID; the least recently used one is evicted beyond that. |
@@ -26,10 +27,11 @@ Durations accept Spring Boot's usual formats, such as `30s`, `5m` or `1h`. Every
 | `spiffe.jwt.resource-server.allowed-ids` | — | Caller SPIFFE IDs accepted; empty means the workload's own trust domain only, \* any trusted ID. |
 | `spiffe.jwt.resource-server.audiences` | — | Audiences this application accepts, any one per token; setting any activates the SPIFFE JwtDecoder. |
 | `spiffe.jwt.resource-server.coexist` | `true` | Keep the application's other JwtDecoder for tokens that are not JWT-SVIDs, and route between the two. |
-| `spiffe.mtls.server.allowed-ids` | — | Client SPIFFE IDs allowed to call this application; empty means no HTTP check unless rules are set. |
-| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/**`, `<error path>` | Path patterns that skip enforcement, such as probes served on the main port; defaults to the Actuator base path and the error page (server.error.path). |
+| `spiffe.mtls.server.allowed-ids` | — | Client SPIFFE IDs allowed to call this application, \* for any authenticated one; empty means no HTTP check unless rules are set. |
+| `spiffe.mtls.server.exclude-paths` | `<Actuator base path>/health/**` | Path patterns that skip enforcement, such as probes, with spring.mvc.servlet.path if set; defaults to the Actuator health endpoints. |
 | `spiffe.mtls.server.mode` | `enforce` | What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. |
 | `spiffe.mtls.server.rules` | — | Rules per path, tried in order before allowed-ids: the first rule that matches a request decides who may make it. |
+| `spiffe.mtls.server.unmatched-requests` | — | What happens to a request that no rule matches: deny refuses it, allow lets it through unchecked. Required when rules are set without allowed-ids. |
 | `spiffe.ssl.allowed-ids` | — | Peer SPIFFE IDs the default bundle accepts; empty means the workload's own trust domain only, \* any. |
 | `spiffe.ssl.bundle-name` | `spiffe` | Name of the default bundle, as used in server.ssl.bundle or spring.http.clients.ssl.bundle. |
 | `spiffe.ssl.bundles.<name>.allowed-ids` | — | Extra named bundles with their own peer allow-list, typically one per upstream service. |

@@ -91,7 +91,7 @@ public final class SpiffePeerWebFilter implements WebFilter {
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
         // The whole path, context path included, is reported, as the servlet filter does.
         SpiffePeerEnforcement.Refusal refusal = this.enforcement.check(peer.orElse(null),
-                exchange.getRequest().getMethod().name(), path, exchange.getRequest().getPath().value());
+                exchange.getRequest().getMethod().name(), path, path, exchange.getRequest().getPath().value());
         if (refusal == null) {
             return chain.filter(exchange);
         }

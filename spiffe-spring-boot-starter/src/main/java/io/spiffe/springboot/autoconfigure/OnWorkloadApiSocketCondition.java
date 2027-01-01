@@ -22,8 +22,11 @@ class OnWorkloadApiSocketCondition extends SpringBootCondition {
         }
         try {
             Optional<WorkloadApiAddress> address = WorkloadApiAddresses.resolve(context.getEnvironment());
-            return address.map(a -> ConditionOutcome.match("SPIFFE Workload API found at " + a))
-                    .orElseGet(() -> ConditionOutcome.noMatch("no SPIFFE Workload API socket configured or found"));
+            if (address.isEmpty()) {
+                WorkloadApiAddresses.warnIfUnusedTmpSocket();
+                return ConditionOutcome.noMatch("no SPIFFE Workload API socket configured or found");
+            }
+            return ConditionOutcome.match("SPIFFE Workload API found at " + address.get());
         } catch (IllegalArgumentException ex) {
             // A malformed address is still intent: match, so the bean fails loudly instead of silently disabling SPIFFE.
             return ConditionOutcome.match("SPIFFE Workload API address configured: " + ex.getMessage());
