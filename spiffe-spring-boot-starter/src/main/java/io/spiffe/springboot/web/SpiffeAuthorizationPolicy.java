@@ -9,9 +9,9 @@ import java.util.Objects;
  * Decides whether an mTLS caller may make a request. The peer authorization filters ask it for every request that is
  * not on an excluded path.
  * <p>
- * The starter's policy is built from {@code spiffe.mtls.server.allowed-ids} and {@code spiffe.mtls.server.rules}.
- * An application replaces it by defining a bean of this type, for example to ask a policy engine or to read rules
- * from a database:
+ * The starter's policy is built from {@code spiffe.mtls.server.allowed-ids}, {@code spiffe.mtls.server.rules} and
+ * {@code spiffe.mtls.server.unmatched-requests}. An application replaces it by defining a bean of this type, for
+ * example to ask a policy engine or to read rules from a database:
  *
  * <pre>{@code
  * @Bean
@@ -37,15 +37,14 @@ public interface SpiffeAuthorizationPolicy {
     Decision authorize(Request request);
 
     /**
-     * Returns the policy of a single allow-list: any request when the list accepts any SPIFFE ID, and otherwise only
-     * callers that present an X.509-SVID with a SPIFFE ID on the list.
+     * Returns the policy of a single allow-list: only callers that present an X.509-SVID with a SPIFFE ID on the list.
      *
-     * @param allowed the SPIFFE IDs allowed to call
+     * @param allowed the SPIFFE IDs allowed to call; {@link SpiffeIdMatcher#any()} still requires an X.509-SVID
      * @return the policy
      */
     static SpiffeAuthorizationPolicy allowing(SpiffeIdMatcher allowed) {
         Objects.requireNonNull(allowed, "allowed");
-        return request -> allowed.isAny() ? Decision.allow() : Decision.of(request, allowed);
+        return request -> Decision.of(request, allowed);
     }
 
     /**
@@ -54,7 +53,8 @@ public interface SpiffeAuthorizationPolicy {
      * @param peer   the caller's SPIFFE ID, from a certificate chain the TLS layer has verified, or {@code null} when
      *               the caller presented no X.509-SVID
      * @param method the HTTP method, in upper case
-     * @param path   the request path within the application, as the caller sent it: not decoded and not normalised.
+     * @param path   the request path within the application, without the context path and Spring MVC's servlet path, as
+     *               the caller sent it: not decoded and not normalised.
      *               A policy that matches on it must treat {@code %2e}, {@code ;} and the like with the same care as
      *               the framework that dispatches the request
      */
@@ -79,7 +79,7 @@ public interface SpiffeAuthorizationPolicy {
     }
 
     /**
-     * A decision, with the reason of a refusal for the response and the logs.
+     * A decision, with the reason of a refusal for the logs and the denial listeners.
      *
      * @param allowed whether the request may proceed
      * @param reason  why it may not; {@code null} when allowed
@@ -100,7 +100,7 @@ public interface SpiffeAuthorizationPolicy {
         /**
          * Refuses the request.
          *
-         * @param reason why, in a few words; sent to the caller as the error message, so it must not reveal a secret
+         * @param reason why, in a few words; for the logs and the denial listeners, never sent to the caller
          * @return the decision
          */
         public static Decision deny(String reason) {

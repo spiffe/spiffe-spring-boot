@@ -2,6 +2,7 @@ package io.spiffe.springboot.autoconfigure;
 
 import io.spiffe.springboot.core.workloadapi.WorkloadApiAddress;
 import io.spiffe.springboot.web.SpiffeAuthorizationMode;
+import io.spiffe.springboot.web.SpiffeUnmatchedRequests;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -408,13 +409,16 @@ public class SpiffeProperties {
          */
         public static class Server {
 
-            /** Client SPIFFE IDs allowed to call this application; empty means no HTTP check unless rules are set. */
+            /**
+             * Client SPIFFE IDs allowed to call this application, * for any authenticated one; empty means no HTTP
+             * check unless rules are set.
+             */
             private List<String> allowedIds = new ArrayList<>();
 
             /** What the filter does with a caller the allow-list rejects: enforce refuses it, audit logs it and lets it through. */
             private SpiffeAuthorizationMode mode = SpiffeAuthorizationMode.ENFORCE;
 
-            /** Path patterns that skip enforcement, such as probes; defaults to the Actuator health endpoints. */
+            /** Path patterns that skip enforcement, such as probes, with spring.mvc.servlet.path if set; defaults to the Actuator health endpoints. */
             private List<String> excludePaths;
 
             /**
@@ -422,6 +426,31 @@ public class SpiffeProperties {
              * may make it.
              */
             private List<Rule> rules = new ArrayList<>();
+
+            /**
+             * What happens to a request that no rule matches: deny refuses it, allow lets it through unchecked.
+             * Required when rules are set without allowed-ids.
+             */
+            private SpiffeUnmatchedRequests unmatchedRequests;
+
+            /**
+             * Returns what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
+             *
+             * @return the choice, or {@code null} when it is not set
+             */
+            public SpiffeUnmatchedRequests getUnmatchedRequests() {
+                return this.unmatchedRequests;
+            }
+
+            /**
+             * Sets what happens to a request that no rule matches ({@code spiffe.mtls.server.unmatched-requests}).
+             *
+             * @param unmatchedRequests the choice; required when there are rules and no {@code allowed-ids}, and
+             *                          refused at startup otherwise
+             */
+            public void setUnmatchedRequests(SpiffeUnmatchedRequests unmatchedRequests) {
+                this.unmatchedRequests = unmatchedRequests;
+            }
 
             /**
              * Returns the rules per path ({@code spiffe.mtls.server.rules}); empty by default.
@@ -448,7 +477,7 @@ public class SpiffeProperties {
              */
             public static class Rule {
 
-                /** Path patterns the rule covers, relative to the context path, such as /admin/**. */
+                /** Path patterns the rule covers, as in the controllers' mappings, such as /admin/**. */
                 private List<String> paths = new ArrayList<>();
 
                 /** HTTP methods the rule covers. Empty covers all methods, and GET covers HEAD too. */
@@ -469,7 +498,7 @@ public class SpiffeProperties {
                 /**
                  * Sets the path patterns the rule covers ({@code paths}).
                  *
-                 * @param paths the path patterns, relative to the context path
+                 * @param paths the path patterns, without the context path; {@code spring.mvc.servlet.path} is optional
                  */
                 public void setPaths(List<String> paths) {
                     this.paths = paths;
@@ -514,7 +543,7 @@ public class SpiffeProperties {
 
             /**
              * Returns the client SPIFFE ID patterns allowed to call this application
-             * ({@code spiffe.mtls.server.allowed-ids}); empty by default, which disables enforcement.
+             * ({@code spiffe.mtls.server.allowed-ids}); empty by default, which means no check unless rules are set.
              *
              * @return the mutable list of allowed client SPIFFE ID patterns
              */
@@ -526,7 +555,7 @@ public class SpiffeProperties {
              * Sets the client SPIFFE ID patterns allowed to call this application
              * ({@code spiffe.mtls.server.allowed-ids}).
              *
-             * @param allowedIds the allowed client SPIFFE ID patterns; empty disables enforcement
+             * @param allowedIds the allowed client SPIFFE ID patterns; empty means no check unless rules are set
              */
             public void setAllowedIds(List<String> allowedIds) {
                 this.allowedIds = allowedIds;
@@ -556,11 +585,14 @@ public class SpiffeProperties {
              * Returns the path patterns that skip enforcement, such as probes served on the main port
              * ({@code spiffe.mtls.server.exclude-paths}).
              * <p>
-             * When unset, the web auto-configuration excludes the Actuator health endpoints only:
-             * {@code /actuator/health/**}, following {@code management.endpoints.web.base-path} ({@code /health/**}
-             * for a base path of {@code /}) and {@code management.endpoints.web.path-mapping.health}, plus
-             * {@code /livez} and {@code /readyz} when {@code management.endpoint.health.probes.add-additional-paths}
-             * is {@code true}.
+             * When unset, the web auto-configuration excludes the Actuator health endpoints only, below Spring MVC's
+             * servlet path: {@code /actuator/health/**}, following {@code management.endpoints.web.base-path}
+             * ({@code /health/**} for a base path of {@code /}) and {@code management.endpoints.web.path-mapping.health},
+             * plus {@code /livez} and {@code /readyz} when
+             * {@code management.endpoint.health.probes.add-additional-paths} is {@code true}.
+             * <p>
+             * The patterns are matched against the request path without the context path but with the servlet path,
+             * such as {@code /api/public/**} under {@code spring.mvc.servlet.path=/api}.
              *
              * @return the excluded path patterns, or {@code null} to use that default
              */
@@ -623,6 +655,9 @@ public class SpiffeProperties {
 
             /** Add the bearer token to every RestClient, RestTemplate and WebClient built by Spring Boot, for the hosts in audiences. */
             private boolean autoApply = false;
+
+            /** Send JWT-SVIDs over plain HTTP too, where anyone on the path can read and reuse them. */
+            private boolean allowPlainHttp = false;
 
             /** Renew a cached JWT-SVID when it has less than this left. */
             private Duration refreshMargin = Duration.ofMinutes(1);
@@ -691,6 +726,25 @@ public class SpiffeProperties {
              */
             public void setAutoApply(boolean autoApply) {
                 this.autoApply = autoApply;
+            }
+
+            /**
+             * Returns whether a JWT-SVID may be sent without TLS ({@code spiffe.jwt.client.allow-plain-http}); defaults
+             * to {@code false}: such a request then fails.
+             *
+             * @return {@code true} if JWT-SVIDs are sent over plain HTTP too
+             */
+            public boolean isAllowPlainHttp() {
+                return this.allowPlainHttp;
+            }
+
+            /**
+             * Sets whether a JWT-SVID may be sent without TLS ({@code spiffe.jwt.client.allow-plain-http}).
+             *
+             * @param allowPlainHttp {@code true} to send JWT-SVIDs over plain HTTP too
+             */
+            public void setAllowPlainHttp(boolean allowPlainHttp) {
+                this.allowPlainHttp = allowPlainHttp;
             }
 
             /**

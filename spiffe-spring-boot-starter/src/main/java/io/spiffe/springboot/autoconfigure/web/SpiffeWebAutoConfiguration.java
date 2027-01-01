@@ -8,6 +8,7 @@ import io.spiffe.springboot.web.SpiffePeerAuthorizationFilter;
 import io.spiffe.springboot.web.SpiffePeerDenialListener;
 import io.spiffe.springboot.web.SpiffePeerWebFilter;
 import io.spiffe.springboot.web.internal.SpiffeRuleAuthorizationPolicy;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -17,15 +18,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletPath;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.server.WebFilter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Puts the mTLS caller's SPIFFE ID on every request and enforces spiffe.mtls.server.allowed-ids.
@@ -47,8 +50,12 @@ import java.util.List;
 @EnableConfigurationProperties(SpiffeProperties.class)
 public class SpiffeWebAutoConfiguration {
 
-    // Ahead of Spring Security, so its filters can already see the peer ID.
-    private static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
+    // After Spring Boot's filter that applies _method (-10000), so the policy decides on the method the handler gets;
+    // ahead of Spring Security (-100), so its filters can already see the peer ID.
+    private static final int FILTER_ORDER = -200;
+
+    private static final String DISPATCHER_SERVLET_PATH =
+            "org.springframework.boot.webmvc.autoconfigure.DispatcherServletPath";
 
     /**
      * The policy the peer filters ask, built from {@code spiffe.mtls.server.allowed-ids} and
@@ -61,12 +68,14 @@ public class SpiffeWebAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean(SpiffeAuthorizationPolicy.class)
-        SpiffeRuleAuthorizationPolicy spiffeAuthorizationPolicy(SpiffeProperties properties) {
+        SpiffeRuleAuthorizationPolicy spiffeAuthorizationPolicy(SpiffeProperties properties, BeanFactory beanFactory) {
+            String servletPath = servletPath(beanFactory);
             SpiffeProperties.Mtls.Server server = properties.getMtls().getServer();
             return new SpiffeRuleAuthorizationPolicy(() -> new SpiffeRuleAuthorizationPolicy.Settings(
-                    server.getRules().stream().map(rule -> new SpiffeRuleAuthorizationPolicy.Rule(rule.getPaths(),
+                    server.getRules().stream().map(rule -> new SpiffeRuleAuthorizationPolicy.Rule(
+                            withoutServletPath(rule.getPaths(), servletPath),
                             rule.getMethods(), rule.getAllowedIds())).toList(),
-                    server.getAllowedIds()));
+                    server.getAllowedIds(), server.getUnmatchedRequests()));
         }
     }
 
@@ -78,11 +87,14 @@ public class SpiffeWebAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = "spiffePeerAuthorizationFilter")
         FilterRegistrationBean<SpiffePeerAuthorizationFilter> spiffePeerAuthorizationFilter(SpiffeProperties properties,
-                Environment environment, SpiffeAuthorizationPolicy policy,
+                Environment environment, BeanFactory beanFactory, SpiffeAuthorizationPolicy policy,
                 ObjectProvider<SpiffePeerDenialListener> denialListeners) {
             SpiffeProperties.Mtls.Server server = properties.getMtls().getServer();
             SpiffePeerAuthorizationFilter filter = new SpiffePeerAuthorizationFilter(policy);
-            filter.setExcludePaths(excludePaths(server, environment));
+            String servletPath = servletPath(beanFactory);
+            filter.setServletPath(servletPath);
+            // Exclude paths are matched with the servlet path, in one form only, so a pattern never covers two URLs.
+            filter.setExcludePaths(excludePaths(server, environment, servletPath));
             filter.setMode(server.getMode());
             filter.setDenialListeners(denialListeners.orderedStream().toList());
             FilterRegistrationBean<SpiffePeerAuthorizationFilter> registration = new FilterRegistrationBean<>(filter);
@@ -103,7 +115,7 @@ public class SpiffeWebAutoConfiguration {
                 SpiffeAuthorizationPolicy policy, ObjectProvider<SpiffePeerDenialListener> denialListeners) {
             SpiffeProperties.Mtls.Server server = properties.getMtls().getServer();
             SpiffePeerWebFilter filter = new SpiffePeerWebFilter(policy);
-            filter.setExcludePaths(excludePaths(server, environment));
+            filter.setExcludePaths(excludePaths(server, environment, ""));
             filter.setMode(server.getMode());
             filter.setDenialListeners(denialListeners.orderedStream().toList());
             return filter;
@@ -111,23 +123,25 @@ public class SpiffeWebAutoConfiguration {
     }
 
     /**
-     * The configured exclude paths, or by default the Actuator health endpoints.
+     * The configured exclude paths, or by default the Actuator health endpoints, below Spring MVC's servlet path.
      * <p>
      * They follow {@code management.endpoints.web.base-path} and {@code management.endpoints.web.path-mapping.health},
      * and add {@code /livez} and {@code /readyz} when
      * {@code management.endpoint.health.probes.add-additional-paths=true}.
      */
-    static List<String> excludePaths(SpiffeProperties.Mtls.Server server, Environment environment) {
+    static List<String> excludePaths(SpiffeProperties.Mtls.Server server, Environment environment,
+            String servletPath) {
         if (server.getExcludePaths() != null) {
             return server.getExcludePaths();
         }
         String health = trimSlashes(environment.getProperty("management.endpoints.web.path-mapping.health", "health"));
         String base = trimSlashes(environment.getProperty("management.endpoints.web.base-path", "/actuator"));
         List<String> paths = new ArrayList<>();
-        paths.add((base.isEmpty() ? "" : "/" + base) + "/" + (health.isEmpty() ? "health" : health) + "/**");
+        paths.add(servletPath + (base.isEmpty() ? "" : "/" + base) + "/" + (health.isEmpty() ? "health" : health)
+                + "/**");
         if (environment.getProperty("management.endpoint.health.probes.add-additional-paths", Boolean.class, false)) {
-            paths.add("/livez");
-            paths.add("/readyz");
+            paths.add(servletPath + "/livez");
+            paths.add(servletPath + "/readyz");
         }
         return paths;
     }
@@ -141,5 +155,33 @@ public class SpiffeWebAutoConfiguration {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
         return trimmed;
+    }
+
+    /** The prefix of Spring MVC's {@code DispatcherServlet}, empty without Spring MVC or in a reactive application. */
+    private static String servletPath(BeanFactory beanFactory) {
+        return ClassUtils.isPresent(DISPATCHER_SERVLET_PATH, SpiffeWebAutoConfiguration.class.getClassLoader())
+                ? MvcServletPath.prefix(beanFactory) : "";
+    }
+
+    /**
+     * Adds each rule path that starts with Spring MVC's servlet path a second time without it, as the policy sees it:
+     * {@code /api/admin/**} and {@code /admin/**} cover the controller at {@code /admin} under {@code /api}.
+     */
+    private static List<String> withoutServletPath(List<String> paths, String servletPath) {
+        if (servletPath.isEmpty()) {
+            return paths;
+        }
+        return paths.stream().flatMap(path -> path.startsWith(servletPath + "/")
+                ? Stream.of(path, path.substring(servletPath.length())) : Stream.of(path)).toList();
+    }
+
+    /** Loaded only when Spring Boot's Spring MVC module is present. */
+    private static final class MvcServletPath {
+
+        static String prefix(BeanFactory beanFactory) {
+            // More than one DispatcherServletPath fails startup, as it does for Spring Boot's error pages.
+            DispatcherServletPath path = beanFactory.getBeanProvider(DispatcherServletPath.class).getIfAvailable();
+            return (path != null) ? path.getPrefix() : "";
+        }
     }
 }

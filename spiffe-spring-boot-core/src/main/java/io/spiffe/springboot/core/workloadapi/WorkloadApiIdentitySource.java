@@ -17,6 +17,7 @@ import io.spiffe.workloadapi.retry.ExponentialBackoffPolicy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -34,9 +35,10 @@ import java.util.logging.Logger;
  * back to 500&nbsp;ms after each update. The transport is the starter's {@code grpc-netty-shaded} channel provider,
  * which java-spiffe finds through {@link java.util.ServiceLoader}.
  * <p>
- * An update that cannot be used (for example a certificate that does not parse, mismatched SPIFFE IDs, or no SVID
- * matching {@link Options#svidHint()}) is logged and ignored, so the previous identity stays in use. JWT-SVIDs are
- * fetched on demand, each call bounded by {@link Options#jwtFetchTimeout()}, and cached.
+ * An update that cannot be used (for example a certificate that does not parse, or mismatched SPIFFE IDs) is logged and
+ * ignored, so the previous identity stays in use. An update with no SVID matching {@link Options#svidHint()} keeps the
+ * previous SVID, but its bundles apply, so an authority it no longer has stops being trusted. JWT-SVIDs are fetched on
+ * demand, each call bounded by {@link Options#jwtFetchTimeout()}, and cached.
  */
 public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySource {
 
@@ -189,11 +191,22 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
     protected String firstUpdateFailure() {
         try (Context.CancellableContext context = Context.current()
                 .withDeadlineAfter(DIAGNOSIS_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS, this.deadlines)) {
-            context.call(this.client::fetchX509Context);
-            return null;
+            X509Context x509Context = context.call(this.client::fetchX509Context);
+            return unmatchedHint(x509Context);
         } catch (Exception ex) {
             return rootMessage(ex);
         }
+    }
+
+    // Hints are not secret, and naming them is the quickest way to spot a mistyped svid-hint.
+    private String unmatchedHint(X509Context context) {
+        String hint = this.options.svidHint();
+        if (context == null || hint == null || hint.isBlank()) {
+            return null;
+        }
+        List<String> hints = context.getX509Svids().stream().map(X509Svid::getHint).toList();
+        return hints.contains(hint) ? null : "the agent sent X.509 SVIDs with hints " + hints
+                + ", none matching the SVID hint \"" + hint + "\" (spiffe.workload-api.svid-hint)";
     }
 
     private X509Snapshot toSnapshot(X509Context context) {
@@ -202,8 +215,18 @@ public final class WorkloadApiIdentitySource extends AbstractSpiffeIdentitySourc
                 : context.getX509Svids().stream()
                         .filter(s -> hint.equals(s.getHint()))
                         .findFirst()
-                        .orElseThrow(() -> new SpiffeIdentityException("no X.509 SVID with hint \"" + hint + "\""));
+                        .orElseGet(() -> previousSvid(hint));
         return new X509Snapshot(svid, context.getX509BundleSet(), Instant.now());
+    }
+
+    // The bundles of an update still apply when it has no SVID for the hint; only a first update needs one.
+    private X509Svid previousSvid(String hint) {
+        String problem = "no X.509 SVID with hint \"" + hint + "\"";
+        if (!hasSnapshot()) {
+            throw new SpiffeIdentityException(problem);
+        }
+        log.warning(() -> problem + " in the Workload API's update: keeping the current SVID, with the new bundles");
+        return x509Svid();
     }
 
     private <T> Watcher<T> watcher(String what, Consumer<T> onUpdate) {

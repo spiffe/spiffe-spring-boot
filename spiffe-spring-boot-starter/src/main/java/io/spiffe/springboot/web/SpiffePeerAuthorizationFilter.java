@@ -6,9 +6,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UriUtils;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -19,13 +22,16 @@ import java.util.Optional;
  * {@code jakarta.servlet.request.X509Certificate} request attribute, and stored under {@link SpiffePeers#ATTRIBUTE}.
  * The chain itself is not verified here; that is the job of the TLS layer. Then:
  * <ul>
- * <li>if the request path, relative to the context path, matches one of the exclude paths (Ant-style patterns), the
+ * <li>if the request is for Spring MVC's {@code DispatcherServlet} and its URI does not start with the
+ * {@linkplain #setServletPath servlet path} as Spring MVC encodes it (such as {@code /%61pi/x} or {@code /api;v=1/x}
+ * for {@code /api}), the response is an HTTP 400 Bad Request error: Spring MVC could not dispatch it either;</li>
+ * <li>if the request path, without the context path, matches one of the exclude paths (Ant-style patterns), the
  * request proceeds and the policy is not asked. Exclusion only applies
  * to a raw path that is already canonical (no {@code .}/{@code ..} segments, {@code ;} parameters, {@code %} escapes,
  * empty segments or backslashes), so a path the container would normalise elsewhere, such as
  * {@code /actuator/..;/admin}, is enforced;</li>
- * <li>if the policy allows the request, it proceeds. With the starter's policy and neither an allow-list nor a rule
- * configured, that is every request;</li>
+ * <li>if the policy, which gets that path without the servlet path, allows the request, it proceeds. With the
+ * starter's policy and neither an allow-list nor a rule configured, that is every request;</li>
  * <li>if the policy refuses it and the caller presented no X.509-SVID (no client certificate, or a leaf without
  * exactly one valid {@code spiffe://} URI SAN), the response is an HTTP 401 Unauthorized error;</li>
  * <li>if the policy refuses a caller that has a SPIFFE ID, the response is an HTTP 403 Forbidden error.</li>
@@ -39,6 +45,10 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     private static final String CERTIFICATE_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
 
     private final SpiffePeerEnforcement enforcement;
+
+    private volatile String servletPath = "";
+
+    private volatile String encodedServletPath = "";
 
     /**
      * Creates a filter that enforces the given policy on every request, with no excluded path.
@@ -57,7 +67,8 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
     /**
      * Sets the paths that skip enforcement; none by default.
      *
-     * @param excludePaths Ant-style path patterns, relative to the context path, that skip enforcement
+     * @param excludePaths Ant-style path patterns that skip enforcement, matched against the request path without the
+     *                     context path but with the servlet path, such as {@code /api/actuator/health/**}
      * @throws NullPointerException if {@code excludePaths} or one of its elements is {@code null}
      */
     public void setExcludePaths(List<String> excludePaths) {
@@ -85,18 +96,42 @@ public final class SpiffePeerAuthorizationFilter extends OncePerRequestFilter {
         this.enforcement.setDenialListeners(denialListeners);
     }
 
+    /**
+     * Sets the path Spring MVC's {@code DispatcherServlet} is mapped to (the prefix of Spring Boot's
+     * {@code DispatcherServletPath}, such as {@code spring.mvc.servlet.path}), which is not part of the paths its
+     * controllers and the policy use. The excluded paths include it.
+     *
+     * @param servletPath the servlet path, such as {@code /api}; empty for the root, which is the default
+     * @throws NullPointerException if {@code servletPath} is null
+     */
+    public void setServletPath(String servletPath) {
+        this.encodedServletPath = UriUtils.encodePath(Objects.requireNonNull(servletPath, "servletPath"),
+                StandardCharsets.UTF_8);
+        this.servletPath = servletPath;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Optional<SpiffeId> peer = SpiffePeers.fromChain(request.getAttribute(CERTIFICATE_ATTRIBUTE));
         peer.ifPresent(id -> request.setAttribute(SpiffePeers.ATTRIBUTE, id));
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        SpiffePeerEnforcement.Refusal refusal = this.enforcement.check(peer.orElse(null), request.getMethod(), path,
-                request.getRequestURI());
+        String applicationPath = request.getRequestURI().substring(request.getContextPath().length());
+        String path = applicationPath;
+        // Only for Spring MVC's servlet, which drops its prefix as encoded here: other servlets' paths keep theirs.
+        if (!this.servletPath.isEmpty() && this.servletPath.equals(request.getServletPath())) {
+            String prefix = this.encodedServletPath;
+            if (!applicationPath.equals(prefix) && !applicationPath.startsWith(prefix + "/")) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "the request path is not in canonical form");
+                return;
+            }
+            path = applicationPath.substring(prefix.length());
+        }
+        SpiffePeerEnforcement.Refusal refusal = this.enforcement.check(peer.orElse(null), request.getMethod(),
+                applicationPath, path, request.getRequestURI());
         if (refusal == null) {
             chain.doFilter(request, response);
             return;
         }
-        response.sendError(refusal.status(), refusal.reason());
+        response.sendError(refusal.status());
     }
 }
