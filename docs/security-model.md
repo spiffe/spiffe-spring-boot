@@ -29,9 +29,9 @@ This page states who the starter defends against, what it guarantees, what it do
 
 - On the `spiffe` SSL bundle, a peer's certificate is validated against the bundle of its own trust domain, so a federated partner cannot vouch for an ID in yours.
 - A JWT-SVID must be signed by an authority in the JWT bundle of its subject's trust domain.
-- When authorization by the SPIFFE ID of a client certificate is configured, the application does not start if a TLS bundle of its server is not a SPIFFE one.
+- The HTTP peer filter and the starter's Spring Security integration accept a SPIFFE ID from a client certificate only if an authority of the trust domain it names issued that certificate, whatever CAs the server's TLS configuration trusts.
 
-The last check covers the TLS configuration that Spring Boot manages. If you set up TLS another way, such as in an external servlet container, validating client certificates against SPIFFE bundles is up to you.
+The TLS handshake checks that the certificate has not expired. If you set up TLS yourself, make sure it does. If you disable or replace the peer filter and use `SpiffeIdX509PrincipalExtractor` in your own Spring Security configuration, verifying the certificates is up to you.
 
 ### 2. Rotation never weakens a check { #rotation }
 
