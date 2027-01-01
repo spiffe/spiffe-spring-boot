@@ -1,6 +1,7 @@
 package io.spiffe.springboot.core.tls;
 
 import io.spiffe.provider.SpiffeProviderConstants;
+import io.spiffe.spiffeid.TrustDomain;
 import io.spiffe.springboot.core.X509Snapshot;
 import io.spiffe.springboot.core.exception.SpiffeIdentityException;
 
@@ -41,27 +42,28 @@ public final class SpiffeKeyStores {
     }
 
     /**
-     * Builds a PKCS#12 trust store holding every X.509 authority of every bundle in the snapshot.
+     * Builds a PKCS#12 trust store holding the X.509 authorities of the SVID's own trust domain only.
      * <p>
-     * Entries are aliased {@code <trust-domain>-<n>}, {@code n} being a counter across all bundles. A trust manager
-     * built from this store performs plain PKIX validation: it trusts every authority for any peer, does not check that
-     * the issuing authority belongs to the peer's trust domain, and does not check the peer's SPIFFE ID. Prefer
-     * {@link io.spiffe.provider.SpiffeTrustManager} where the server accepts a trust manager.
+     * Entries are aliased {@code <trust-domain>-<n>}. The authorities of federated trust domains are left out: SPIFFE
+     * Federation forbids merging the bundles of different trust domains into one trust store, where each authority
+     * would be trusted to issue SVIDs of any trust domain. A trust manager built from this store therefore accepts
+     * peers of the workload's own trust domain only, performs plain PKIX validation and does not check the peer's
+     * SPIFFE ID. Prefer {@link io.spiffe.provider.SpiffeTrustManager}, which validates each peer against its own trust
+     * domain's bundle, federated ones included, where the server or client accepts a trust manager.
      *
-     * @param snapshot the snapshot whose bundles are copied
+     * @param snapshot the snapshot whose own trust domain's bundle is copied
      * @return a new in-memory trust store
      * @throws SpiffeIdentityException if the trust store cannot be created or populated, including when
-     *                                 {@code snapshot} is null
+     *                                 {@code snapshot} is null or has no bundle for the SVID's trust domain
      */
     public static KeyStore trustStore(X509Snapshot snapshot) {
         try {
             KeyStore store = KeyStore.getInstance("PKCS12");
             store.load(null, null);
+            TrustDomain own = snapshot.svid().getSpiffeId().getTrustDomain();
             int i = 0;
-            for (var bundle : snapshot.bundles().getBundles().values()) {
-                for (X509Certificate authority : bundle.getX509Authorities()) {
-                    store.setCertificateEntry(bundle.getTrustDomain().getName() + "-" + (i++), authority);
-                }
+            for (X509Certificate authority : snapshot.bundles().getBundleForTrustDomain(own).getX509Authorities()) {
+                store.setCertificateEntry(own.getName() + "-" + (i++), authority);
             }
             return store;
         } catch (Exception ex) {

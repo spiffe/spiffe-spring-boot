@@ -54,6 +54,8 @@ The starter registers a Spring Boot [SSL bundle](https://docs.spring.io/spring-b
 | One `RestClient` | `builder.apply(restClientSsl.fromBundle("spiffe"))` |
 | One `WebClient` | `builder.apply(webClientSsl.fromBundle("spiffe"))` |
 
+The bundle's trust store (`getStores()`) holds your own trust domain's authorities only, as SPIFFE Federation requires; clients that reach peers of federated trust domains must use the bundle's SSL context or managers, as Spring Boot's HTTP clients do.
+
 To restrict which peers the `spiffe` bundle accepts, set `spiffe.ssl.allowed-ids` ([patterns](#id-patterns)). It applies during the TLS handshake on both sides: a server using the bundle refuses other clients, and a client using it refuses other servers. Tomcat, Jetty and Reactor Netty all enforce it. An empty list accepts SVIDs from the workload's own trust domain only, not from the trust domains the agent federates with; `*` accepts any SVID that chains to a trusted bundle. The check also runs when a TLS session is resumed; see the [FAQ](faq.md#resumed-sessions).
 
 ### Rotation without restarts { #rotation }

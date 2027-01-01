@@ -65,6 +65,8 @@ No. Tomcat, Jetty, Reactor Netty and the HTTP clients read the current SVID at e
 
 Spring Boot reads the bundle once, when it builds the client; none of these integrations listens for bundle updates. What matters is what it reads. The bundle's SSL context and its managers read the current SVID at every handshake, so a client built from them follows rotation; its key store is a copy of the SVID it was built from. The starter's tests check both: an SSL context and a key manager taken before a rotation present the new SVID, and the key store keeps the first one.
 
+The bundle's trust store (`getStores()`) holds the authorities of your own trust domain only, since SPIFFE Federation forbids merging trust domains into one store. A client that reads it can reach peers of your trust domain only; peers of federated trust domains need a client that uses the bundle's SSL context or managers, which validate each peer against its own trust domain's bundle. None of the integrations below reads the trust store.
+
 What each integration reads, from Spring Boot 4.2.0's classes. None of these has been run against a real broker or database:
 
 <!-- cols: 2,3,3 -->
