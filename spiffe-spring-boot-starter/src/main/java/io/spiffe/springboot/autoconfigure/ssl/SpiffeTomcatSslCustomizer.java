@@ -1,5 +1,6 @@
 package io.spiffe.springboot.autoconfigure.ssl;
 
+import io.spiffe.springboot.autoconfigure.diagnostics.internal.SpiffeStartupException;
 import io.spiffe.springboot.ssl.SpiffeSslBundle;
 import org.apache.catalina.connector.Connector;
 import org.apache.coyote.http11.AbstractHttp11Protocol;
@@ -60,7 +61,13 @@ final class SpiffeTomcatSslCustomizer implements WebServerFactoryCustomizer<Tomc
             return;
         }
         if (losesSslContext(this.bootVersion)) {
-            throw new SpiffeTomcatBootVersionException(bundleName, this.bootVersion);
+            throw new SpiffeStartupException("Tomcat cannot serve the SPIFFE bundle \"" + bundleName
+                    + "\" on Spring Boot " + this.bootVersion + ", which drops the bundle's SSL context on every SVID"
+                    + " rotation, and spiffe.ssl.allowed-ids with it; use Spring Boot 4.0.9, 4.1.2 or later",
+                    "Tomcat cannot serve the SPIFFE SSL bundle '" + bundleName + "' on Spring Boot " + this.bootVersion
+                    + ". This version replaces Tomcat's TLS configuration on every bundle update, which drops the"
+                    + " SPIFFE SSL context: around an SVID rotation, a caller that is not on spiffe.ssl.allowed-ids"
+                    + " could get past the TLS handshake.", "Use Spring Boot 4.0.9, 4.1.2 or later.");
         }
         // The managers read the live snapshot, so this one context stays current across rotations and bundle reloads.
         SpiffeTomcatSslContext context = new SpiffeTomcatSslContext(bundle);

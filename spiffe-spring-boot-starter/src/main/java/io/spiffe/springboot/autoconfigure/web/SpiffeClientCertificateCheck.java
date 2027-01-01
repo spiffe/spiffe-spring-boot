@@ -1,5 +1,6 @@
 package io.spiffe.springboot.autoconfigure.web;
 
+import io.spiffe.springboot.autoconfigure.diagnostics.internal.SpiffeStartupException;
 import io.spiffe.springboot.ssl.SpiffeSslBundle;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -66,11 +67,11 @@ final class SpiffeClientCertificateCheck implements WebServerFactoryCustomizer<A
 
     private void require(String name, String property, String clientAuth) {
         if (!StringUtils.hasText(name)) {
-            throw new SpiffeClientCertificateException(this.prefix, clientAuth + " asks for client certificates, but "
+            throw refused(clientAuth + " asks for client certificates, but "
                     + property + " is not set: key store or certificate properties are not a SPIFFE bundle");
         }
         if (!isSpiffeBundle(name)) {
-            throw new SpiffeClientCertificateException(this.prefix, clientAuth + " asks for client certificates, but "
+            throw refused(clientAuth + " asks for client certificates, but "
                     + property + "=" + name + " is not a SPIFFE bundle");
         }
     }
@@ -78,5 +79,13 @@ final class SpiffeClientCertificateCheck implements WebServerFactoryCustomizer<A
     private boolean isSpiffeBundle(String name) {
         SslBundles bundles = this.bundles.getIfAvailable();
         return StringUtils.hasText(name) && bundles != null && bundles.getBundle(name) instanceof SpiffeSslBundle;
+    }
+
+    private SpiffeStartupException refused(String message) {
+        return new SpiffeStartupException(message, message + ". The SPIFFE starter trusts the SPIFFE ID of every client"
+                + " certificate the server accepts, so a trust store with other CAs would let their certificates claim"
+                + " any SPIFFE ID.", "Set " + this.prefix + ".bundle (and every " + this.prefix + ".server-name-bundles"
+                + " entry) to spiffe or to a spiffe.ssl.bundles.<name> bundle, or set " + this.prefix
+                + ".client-auth=none if this server does not need client certificates.");
     }
 }

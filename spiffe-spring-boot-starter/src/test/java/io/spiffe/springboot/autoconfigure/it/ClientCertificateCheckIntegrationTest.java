@@ -2,6 +2,7 @@ package io.spiffe.springboot.autoconfigure.it;
 
 import io.spiffe.provider.SpiffeKeyManager;
 import io.spiffe.provider.SpiffeTrustManager;
+import io.spiffe.springboot.autoconfigure.diagnostics.internal.SpiffeStartupFailureAnalyzer;
 import io.spiffe.springboot.core.tls.SpiffeIdMatcher;
 import io.spiffe.springboot.security.SpiffeHttpConfigurer;
 import io.spiffe.springboot.security.SpiffeServerHttpSecurity;
@@ -103,7 +104,10 @@ class ClientCertificateCheckIntegrationTest {
                 "--management.server.ssl.bundle=company", "--management.server.ssl.client-auth=want",
                 "--" + ManagementPortMtlsIntegrationTest.excludes(server)).toArray(String[]::new)).close())
                 .rootCause().hasMessage("management.server.ssl.client-auth=want asks for client certificates, but"
-                        + " management.server.ssl.bundle=company is not a SPIFFE bundle");
+                        + " management.server.ssl.bundle=company is not a SPIFFE bundle")
+                .satisfies(ex -> assertThat(new SpiffeStartupFailureAnalyzer().analyze(ex).getAction()).contains(
+                        "management.server.ssl.bundle", "spiffe.ssl.bundles.<name>",
+                        "management.server.ssl.client-auth=none"));
     }
 
     @ParameterizedTest(name = "{0}")
