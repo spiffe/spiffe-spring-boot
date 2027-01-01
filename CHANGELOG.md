@@ -6,7 +6,7 @@ First version, under the SPIFFE organization (groupId `io.spiffe`): SPIFFE workl
 to 4.2 and Java 17 or later, built on java-spiffe 0.10.1.
 
 - **Identity** from any SPIFFE Workload API: the socket comes from `spiffe.workload-api.socket`,
-  `SPIFFE_ENDPOINT_SOCKET` or a well-known SPIRE path; SVIDs and bundles rotate with no restart, and the watches
+  `SPIFFE_ENDPOINT_SOCKET` (a `unix:` or `tcp:` URI) or a well-known SPIRE path; SVIDs and bundles rotate with no restart, and the watches
   reconnect with backoff.
 - **mTLS** through a `spiffe` SSL bundle for Tomcat, Jetty and Reactor Netty servers and for `RestClient`,
   `RestTemplate` and `WebClient`; peers are verified by SPIFFE ID, also on resumed TLS sessions

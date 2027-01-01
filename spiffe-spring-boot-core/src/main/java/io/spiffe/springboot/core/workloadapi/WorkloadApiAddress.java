@@ -57,8 +57,10 @@ public record WorkloadApiAddress(URI uri) {
     /**
      * Explicit value first, then the env var, then the first well-known socket that exists.
      * <p>
-     * A non-blank explicit or environment value that does not parse makes this method throw; it does not fall back to
-     * the next source. Well-known sockets are probed in the order of {@code knownSockets}.
+     * The explicit value and the well-known paths are read as {@link #parse(String)} does. The environment value must
+     * be a URI with a {@code unix} or {@code tcp} scheme, as the SPIFFE Workload Endpoint spec requires: a bare path is
+     * rejected. A non-blank explicit or environment value that does not parse makes this method throw; it does not
+     * fall back to the next source. Well-known sockets are probed in the order of {@code knownSockets}.
      *
      * @param explicit     the configured address; null or blank to skip it
      * @param fromEnv      the value of {@link #ENDPOINT_SOCKET_ENV}; null or blank to skip it
@@ -74,7 +76,12 @@ public record WorkloadApiAddress(URI uri) {
             return Optional.of(parse(explicit));
         }
         if (fromEnv != null && !fromEnv.isBlank()) {
-            return Optional.of(parse(fromEnv));
+            try {
+                return Optional.of(new WorkloadApiAddress(Address.parseAddress(fromEnv.trim())));
+            } catch (SocketEndpointAddressException ex) {
+                throw new IllegalArgumentException(ENDPOINT_SOCKET_ENV
+                        + " must be a unix:///path or tcp://ip:port URI: " + ex.getMessage(), ex);
+            }
         }
         return knownSockets.stream().filter(candidate -> exists.test(Path.of(candidate))).findFirst()
                 .map(WorkloadApiAddress::parse);

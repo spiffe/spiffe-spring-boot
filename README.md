@@ -92,7 +92,7 @@ server:
 That is the whole integration. To accept only some callers, add an allow-list later
 ([authorizing callers](https://spiffe.github.io/spiffe-spring-boot/features.html#peer-authorization)). The starter finds the agent socket in this order:
 1. `spiffe.workload-api.socket`
-2. `SPIFFE_ENDPOINT_SOCKET`
+2. `SPIFFE_ENDPOINT_SOCKET`, a `unix:///path` or `tcp://ip:port` URI (a bare path is rejected, as the SPIFFE spec requires a scheme)
 3. the first well-known socket path that exists:
 
 | Path | Agent |
@@ -102,7 +102,8 @@ That is the whole integration. To accept only some callers, add an allow-list la
 | `/spiffe-workload-api/spire-agent.sock` | SPIRE (CSI driver) |
 
 SPIRE's own default, `/tmp/spire-agent/public/api.sock`, is not on the list: until the agent has created that path,
-any local user can, and pose as the agent. To use a socket there, set its address.
+any local user can, and pose as the agent. To use a socket there, set its address; when no socket is found and one
+exists there, the starter logs a warning saying so.
 
 If no agent is found, nothing is configured and the app starts exactly as it would without the starter, with two exceptions:
 - `spiffe.workload-api.required=true` makes the agent mandatory: startup waits for the socket and fails without it. Use it in production, and always with Spring AOT or a native image, where the decision would otherwise be taken at build time. Spring AOT is tested; a GraalVM native image is not, and the starter ships no native-image hints.

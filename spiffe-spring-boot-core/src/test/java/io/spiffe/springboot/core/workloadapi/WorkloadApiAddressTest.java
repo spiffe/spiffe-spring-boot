@@ -47,6 +47,18 @@ class WorkloadApiAddressTest {
     }
 
     @Test
+    @DisplayName("SPIFFE_ENDPOINT_SOCKET must carry a unix or tcp scheme, as the Workload Endpoint spec requires")
+    void envNeedsScheme() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> WorkloadApiAddress.resolve(null, "/run/agent.sock", List.of(), p -> true))
+                .withMessageContaining("SPIFFE_ENDPOINT_SOCKET");
+        assertThat(WorkloadApiAddress.resolve(null, " unix:/run/agent.sock ", List.of(), p -> true)).get()
+                .hasToString("unix:/run/agent.sock");
+        assertThat(WorkloadApiAddress.resolve("/run/agent.sock", null, List.of(), p -> true)).get()
+                .hasToString("unix:///run/agent.sock");
+    }
+
+    @Test
     @DisplayName("probes well-known SPIRE sockets in order and finds nothing when none exist")
     void probesKnownSockets() {
         assertThat(WorkloadApiAddress.resolve(null, null, WorkloadApiAddress.KNOWN_SOCKETS,
