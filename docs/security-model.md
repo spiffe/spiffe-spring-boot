@@ -29,9 +29,12 @@ This page states who the starter defends against, what it guarantees, what it do
 
 - On the `spiffe` SSL bundle, a peer's certificate is validated against the bundle of its own trust domain, so a federated partner cannot vouch for an ID in yours.
 - A JWT-SVID must be signed by an authority in the JWT bundle of its subject's trust domain.
-- The HTTP peer filter and the starter's Spring Security integration accept a SPIFFE ID from a client certificate only if an authority of the trust domain it names issued that certificate, whatever CAs the server's TLS configuration trusts.
+- The `spiffe` bundle's trust store (`getStores()`) holds the workload's own trust domain only; federated trust domains are never merged into it.
+- An X.509-SVID must carry exactly one URI SAN.
+- While the starter is enabled, a server that asks for client certificates (`client-auth` set to `want` or `need`) must verify them with SPIFFE bundles only, `spiffe` or one of `spiffe.ssl.bundles.<name>`, or the application does not start. This covers `server.ssl.bundle`, each `server.ssl.server-name-bundles` entry and `management.server.ssl` on a separate management port; key material set directly in `server.ssl` fails too. So the HTTP peer filter, `@SpiffePeer` and the starter's Spring Security integration see a SPIFFE ID only from a certificate that an authority of the trust domain it names issued.
+- The starter's Spring Security X.509 authentication accepts only a caller that the peer filter recorded; when the filter does not run, as with `spiffe.enabled=false`, it authenticates no workload.
 
-The TLS handshake checks that the certificate has not expired. If you set up TLS yourself, make sure it does. If you disable or replace the peer filter and use `SpiffeIdX509PrincipalExtractor` in your own Spring Security configuration, verifying the certificates is up to you.
+The TLS handshake checks that the certificate has not expired. The startup check cannot see TLS configured outside Spring Boot's server properties, such as a connector added by hand: if you set up TLS yourself, verify client certificates with the `spiffe` bundle's SSL context. If you disable or replace the peer filter and use `SpiffeIdX509PrincipalExtractor` in your own Spring Security configuration, verifying the certificates is up to you.
 
 ### 2. Rotation never weakens a check { #rotation }
 
@@ -46,9 +49,10 @@ The TLS handshake checks that the certificate has not expired. If you set up TLS
 - An invalid pattern stops startup.
 - By default, only the health endpoints are exempt from peer authorization.
 
-Two settings leave requests unchecked, and both are your choice:
+Three settings leave requests unchecked, and all are your choice:
 
 - With neither `spiffe.mtls.server.allowed-ids` nor `rules`, there is no HTTP check. The `spiffe` SSL bundle still applies `spiffe.ssl.allowed-ids` to every client certificate, but a caller without one gets in unless `server.ssl.client-auth=need`.
+- With `rules` and `spiffe.mtls.server.unmatched-requests=allow`, a request that no rule matches gets in unchecked.
 - [Audit mode](features.md#audit-mode) logs the requests it would refuse, and lets them through.
 
 ### 4. Authorization sees the request the handler sees { #same-request }
@@ -81,6 +85,14 @@ The starter looks for the agent's socket only in directories that ordinary users
 - **TLS that ends before the application:** behind an ingress or a proxy that terminates TLS, the starter does not see the caller's certificate. Use JWT-SVIDs there.
 - **Denial of service:** rate limits and request size limits are up to the application and its infrastructure.
 
+## Differences from the SPIFFE specifications
+
+The starter follows the SPIFFE specifications' MUST requirements. It departs from three SHOULD recommendations:
+
+- **An SVID is kept while the Workload API refuses updates:** when the agent answers `PermissionDenied`, for example after the workload's registration entry was removed, the starter logs it and keeps serving with its current SVID until that SVID expires, instead of dropping it at once.
+- **An SVID hint that stops matching keeps the current SVID:** when an update has no SVID matching `spiffe.workload-api.svid-hint`, the starter keeps the current SVID, applies the update's bundles and logs a warning. Only the first update must match, or the application does not start.
+- **JWT-SVIDs are validated locally:** the starter checks a JWT-SVID's signature, audience and expiry against the JWT bundles it watches on the Workload API, instead of calling the Workload API's `ValidateJWTSVID` for each token.
+
 ## Attacks the tests must stop
 
 Each guarantee has tests that try to break it, against a running server where a request is involved, and on both servlet and WebFlux where both apply.
@@ -88,7 +100,7 @@ Each guarantee has tests that try to break it, against a running server where a 
 <!-- cols: 1,4 -->
 | Guarantee | Attempts that must fail |
 |-------------------|-----------------------------------------------------|
-| [1](#spiffe-trust) | A certificate with an allowed SPIFFE ID from another CA; a federated partner's certificate, or JWT-SVID, with an ID of the local trust domain |
+| [1](#spiffe-trust) | A certificate with an allowed SPIFFE ID from another CA the server trusts: the application must not start with `client-auth=want` or `need` on a bundle that is not a SPIFFE bundle, on `server.ssl.bundle`, a server-name bundle or the management port, with or without an allow-list; with `spiffe.enabled=false`, Spring Security must authenticate no workload. An X.509-SVID with two URI SANs; a federated partner's certificate, or JWT-SVID, with an ID of the local trust domain |
 | [2](#rotation) | A caller outside `spiffe.ssl.allowed-ids` connecting during a rotation, on the lowest supported Spring Boot version of each line; a new connection and a resumed session from an authority that was removed, also when the update has no SVID matching the hint |
 | [3](#fail-closed) | No client certificate, with `client-auth=want` and `*`; rules without a choice for unmatched requests; an Actuator endpoint other than health, without an SVID |
 | [4](#same-request) | `/api/admin/x` against a rule for `/admin/**` with `spring.mvc.servlet.path=/api`; `/%61dmin/x`, `/admin;v=1/x`, `%2F` and `%2e%2e`; `POST` with `_method=DELETE` against a rule for `DELETE`; `HEAD` against a rule for `GET` |

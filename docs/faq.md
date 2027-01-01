@@ -82,7 +82,7 @@ What each integration reads, from Spring Boot 4.2.0's classes. None of these has
 | Redis, Lettuce | `spring.data.redis.ssl.bundle` | The managers, in a Netty context: as RabbitMQ Streams |
 | Couchbase | `spring.couchbase.env.ssl.bundle` | The trust manager only: the server is checked by its SPIFFE ID, and the client presents no certificate |
 
-Spring Boot 4.2.0 has no SSL bundle property for Pulsar, Artemis or ActiveMQ. Spring gRPC is a separate project and is not covered here. On either side the other end must speak SPIFFE too: the bundle's trust manager accepts only an SVID from a trusted bundle, so the broker or database must present one, and to accept the client's SVID it must trust your trust domain's bundle (an agent-side helper that writes the SVID and bundle to files is the usual way).
+Spring Boot 4.2.0 has no SSL bundle property for Pulsar, Artemis or ActiveMQ. Spring Boot's gRPC support (`spring-boot-grpc-server` and `spring-boot-grpc-client`) takes a bundle too, through `spring.grpc.server.ssl.bundle` and each channel's `ssl.bundle`; it reads the managers, so it follows rotation and applies `spiffe.ssl.allowed-ids`, but does not check peers again on resumed sessions. The starter has not been tested with it, and its peer filter, `@SpiffePeer` and SPIFFE `JwtDecoder` apply to servlet and WebFlux applications only. On either side the other end must speak SPIFFE too: the bundle's trust manager accepts only an SVID from a trusted bundle, so the broker or database must present one, and to accept the client's SVID it must trust your trust domain's bundle (an agent-side helper that writes the SVID and bundle to files is the usual way).
 
 ### Startup fails waiting for the first SVID. What should I check? { #startup-timeout }
 
